@@ -2,11 +2,13 @@
 //!
 //! Pure: no file system, environment, clock, threads or randomness. Bytes in, bytes out.
 
+pub mod bake;
 pub mod canvas;
 pub mod compose;
 pub mod face;
 pub mod geom;
 pub mod header;
+pub mod house_label;
 pub mod label;
 pub mod layers;
 pub mod recolour;

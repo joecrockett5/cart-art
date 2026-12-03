@@ -202,6 +202,30 @@ pub fn header_mould(rom: &[u8]) -> Mould {
     }
 }
 
+/// The header's default as a choice (`HeaderFacts.defaultShell`): `shell_for` with no choice, the finish named
+/// as `cart_shell.txt` names it, and the outline the header asks for. GBA has no outline to choose, so its
+/// default outline is `auto`, as slot-mini's studio writes for every header default (studio.rs:142-146).
+pub fn default_choice(system: System, rom: &[u8]) -> ShellChoice {
+    let shell = shell_for(system, rom, None);
+    let outline = match system {
+        System::Gba => Outline::Auto,
+        System::Gb | System::Gbc => match header_mould(rom) {
+            Mould::Rounded => Outline::Rounded,
+            _ => Outline::Notched,
+        },
+    };
+    let finish = match shell.finish {
+        Finish::Solid => ShellFinish::Solid,
+        Finish::Translucent => ShellFinish::Clear,
+        Finish::Glitter => ShellFinish::Glitter,
+    };
+    ShellChoice {
+        outline,
+        colour: shell.colour,
+        finish,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

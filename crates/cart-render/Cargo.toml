@@ -9,6 +9,11 @@ license.workspace = true
 [dependencies]
 fontdue = "=0.9.5"
 png = "=0.17.16"
+# The versions slot-mini uses (its Cargo.lock at 57fa101), so house_label.rs decodes and draws as it does.
+# jpeg-decoder without its default rayon feature: no threads in the wasm build.
+image-webp = "=0.2.4"
+jpeg-decoder = { version = "=0.3.2", default-features = false }
+tiny-skia = { version = "=0.11.4", default-features = false, features = ["std", "simd"] }
 
 [build-dependencies]
 # Makes the k = 3 template set at build time (build.rs).
@@ -19,6 +24,10 @@ cart-templates = { path = "../cart-templates" }
 slot-mini-ui = { path = "../../reference/slot-mini/crates/slot-mini-ui" }
 slot-mini-gfx = { path = "../../reference/slot-mini/crates/slot-mini-gfx" }
 slot-mini-store = { path = "../../reference/slot-mini/crates/slot-mini-store" }
+# The label parity test compares house_label.rs with slot-mini's art/make.rs (as_png, real_label, logo_label).
+slot-mini = { path = "../../reference/slot-mini/crates/slot-mini" }
+# Test inputs only: encode synthetic JPEGs (with EXIF) for the decoders.
+jpeg-encoder = "=0.6.1"
 
 [lints]
 workspace = true
