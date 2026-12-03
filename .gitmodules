@@ -1,0 +1,9 @@
+[submodule "reference/slot-mini"]
+	path = reference/slot-mini
+	url = https://github.com/joecrockett5/slot-mini
+[submodule "reference/slot"]
+	path = reference/slot
+	url = https://github.com/BrandonKowalski/slot
+[submodule "reference/cart-studio-web"]
+	path = reference/cart-studio-web
+	url = https://github.com/slot-cfw/cart-studio-web

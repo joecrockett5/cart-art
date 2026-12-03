@@ -1,0 +1,10 @@
+reference/
+dist/
+target/
+web/src/render/pkg/
+package-lock.json
+*.md
+crates/
+licenses/
+test-results/
+playwright-report/

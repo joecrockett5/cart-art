@@ -1,0 +1,12 @@
+[package]
+name = "cart-render"
+description = "slot-mini's cart pipeline, parameterised by scale. Pure: bytes in, bytes out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

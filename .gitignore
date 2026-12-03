@@ -1,0 +1,12 @@
+/target
+node_modules/
+/dist
+/web/src/render/pkg/
+/web/public/templates/
+/test-results/
+/playwright-report/
+/blob-report/
+/coverage/
+.DS_Store
+*.local
+.wrangler/

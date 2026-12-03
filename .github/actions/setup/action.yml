@@ -1,0 +1,35 @@
+name: Set up toolchains
+description: Rust (from rust-toolchain.toml), wasm-bindgen-cli (cached), Node and npm dependencies.
+inputs:
+  node:
+    description: Install Node and npm dependencies
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Rust toolchain
+      shell: bash
+      run: rustup show active-toolchain || rustup toolchain install
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+    - name: wasm-bindgen version
+      id: wb
+      shell: bash
+      run: echo "version=$(grep -m1 '^wasm-bindgen = ' Cargo.toml | sed -E 's/.*"=?([0-9.]+)".*/\1/')" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: wbcache
+      with:
+        path: ~/.cargo/bin/wasm-bindgen
+        key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.wb.outputs.version }}
+    - name: Install wasm-bindgen-cli
+      if: steps.wbcache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo install wasm-bindgen-cli --version "${{ steps.wb.outputs.version }}" --locked
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      if: inputs.node == 'true'
+      with:
+        node-version: 22
+        cache: npm
+    - name: npm ci
+      if: inputs.node == 'true'
+      shell: bash
+      run: npm ci

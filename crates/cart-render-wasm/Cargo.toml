@@ -1,0 +1,17 @@
+[package]
+name = "cart-render-wasm"
+description = "wasm-bindgen bindings for cart-render, used by the web app's render Worker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cart-render = { path = "../cart-render" }
+wasm-bindgen = { workspace = true }
+
+[lints]
+workspace = true
