@@ -9,7 +9,8 @@ export const test = base.extend<{ allowedHosts: string[]; offOrigin: string[] }>
   offOrigin: async ({ page, baseURL, allowedHosts }, use) => {
     const origin = new URL(baseURL!).origin;
     const seen: string[] = [];
-    page.on('request', (req) => {
+    // On the context, so requests from Workers (render, ingest, export) are seen too.
+    page.context().on('request', (req) => {
       const url = new URL(req.url());
       if (url.protocol === 'data:' || url.protocol === 'blob:') return;
       if (url.origin === origin) return;
