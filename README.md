@@ -7,7 +7,7 @@ images**, drawn exactly like the carts in [slot](https://github.com/BrandonKowal
 **Use it:** <https://joecrockett5.github.io/cart-art/>. It runs entirely in your browser; there is nothing to
 install.
 
-<!-- screenshots:library -->
+![The library: a synthetic SD card's carts, four selected, with the bulk edit bar](docs/screenshots/bulk.png)
 
 ## What it does
 
@@ -33,7 +33,15 @@ install.
 - **Remembers your work.** Edits, uploaded labels and settings are kept in the browser (IndexedDB). In Chrome and
   Edge the last folder can be reopened without picking it again.
 
-<!-- screenshots:editor -->
+![The editor: a live 1000×1000 preview beside the shell and label controls](docs/screenshots/editor.png)
+
+<details><summary>Dark mode</summary>
+
+![The library in dark mode](docs/screenshots/library-dark.png)
+
+</details>
+
+The screenshots use the synthetic ROMs and generated labels from the test suite.
 
 ## How to use it
 
