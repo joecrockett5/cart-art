@@ -29,7 +29,10 @@ export interface Rgba {
 
 /** Header-derived facts, from the ported `shell.rs` / `gb.rs` (single source of truth: Rust). */
 export interface HeaderFacts {
-  /** The default shell for this ROM with no choice (outline is the header outline, never `auto`). */
+  /**
+   * The default shell for this ROM with no choice, as slot-mini's `default_choice` gives it: `auto` for GBA (one
+   * mould), the header outline for GB and GBC.
+   */
   defaultShell: ShellChoice;
   /** The shape drawn when the outline is `auto`. */
   autoShape: 'gba' | 'notched' | 'rounded';
