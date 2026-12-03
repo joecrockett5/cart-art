@@ -102,7 +102,7 @@ export type ArtStatus =
   | { state: 'off' } // no host configured
   | { state: 'untested'; host: string }
   | { state: 'ready'; host: string; carts: number } // index loaded
-  | { state: 'unavailable'; host: string; message: string };
+  | { state: 'unavailable'; host: string; message: string }; // message: a whole sentence, shown as it is
 
 export interface FetchedLabel {
   /** Label PNG exactly as slot-mini would write it. */

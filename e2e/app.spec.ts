@@ -190,3 +190,66 @@ test('works from the keyboard alone', async ({ page }) => {
     `${CART_COUNT} selected`,
   );
 });
+
+/** Presses Tab until the focused element matches `selector` (and, if given, has exactly the text `text`). */
+async function tabTo(page: Page, selector: string, text?: string, max = 80) {
+  for (let i = 0; i < max; i++) {
+    const hit = await page.evaluate(
+      ([sel, t]) => {
+        const a = document.activeElement;
+        return !!a?.matches(sel!) && (t === undefined || a.textContent?.trim() === t);
+      },
+      [selector, text] as const,
+    );
+    if (hit) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reached ${selector} ${text ?? ''}`);
+}
+
+const activeTag = (page: Page) =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    return a ? `${a.tagName.toLowerCase()}${a instanceof HTMLInputElement ? `[${a.value}]` : ''}` : 'none';
+  });
+
+test('edits and downloads from the keyboard alone', async ({ page }) => {
+  await openCard(page);
+  await cell(page, 'Gamma Puzzle (World)').focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  // Arrow keys walk the Finish radios; focus stays on them while each edit is saved.
+  await tabTo(page, 'input[type="radio"][value="solid"]:checked');
+  const finish = await page.evaluate(() => (document.activeElement as HTMLInputElement).name);
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('button', { name: 'Undo shell edits' })).toBeVisible();
+  expect(await activeTag(page)).toMatch(/^input\[/);
+  await page.keyboard.press('ArrowRight');
+  await expect
+    .poll(() => page.evaluate((n) => (document.activeElement as HTMLInputElement).name === n, finish))
+    .toBe(true);
+  const chosen = await page.evaluate(() => (document.activeElement as HTMLInputElement).value);
+  await expect(dialog.locator(`input[type="radio"][value="${chosen}"]`)).toBeChecked();
+
+  // A label button that disables itself once used hands focus to its neighbour, not to the page.
+  await tabTo(page, 'button', 'Use text label');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Use text label' })).toBeDisabled();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return a instanceof HTMLButtonElement && !a.disabled && !!a.closest('[role="dialog"]');
+      }),
+    )
+    .toBe(true);
+
+  await tabTo(page, 'button', 'Download PNG');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+  expect(download.suggestedFilename()).toBe('Gamma Puzzle (World).png');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(cell(page, 'Gamma Puzzle (World)')).toHaveAttribute('aria-label', /, edited$/);
+});

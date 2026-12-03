@@ -89,7 +89,8 @@ export function SettingsDialog(p: SettingsDialogProps) {
     try {
       setTested(await p.art.test(h));
     } catch (e) {
-      setTested({ state: 'unavailable', host: h, message: e instanceof Error ? e.message : String(e) });
+      const why = e instanceof Error ? e.message : String(e);
+      setTested({ state: 'unavailable', host: h, message: `Online labels are unavailable: ${why}` });
     } finally {
       setTesting(false);
     }

@@ -44,7 +44,15 @@ Phase 3:
   thumbnails no longer overflow grid rows; e2e on a synthetic SD card via OPFS (7 tests green, `e2e/app.spec.ts`);
   CI builds the wasm before `npm test`; track deviations recorded in ARCHITECTURE §4.1, §8, §10, §12; D7's
   1000 px thresholds and D14 (no `proxy/package.json`) in DECISIONS; version 0.2.0.
-- Next: two fresh reviewer subagents (brief + diff), fix their findings, then Phase 4.
+- Reviewer 1 (fresh, brief + diff) findings, fixed: no `Labels/` round-trip or slot-mini acceptance test (added:
+  `web/src/export/roundtrip.test.ts`, `crates/cart-render/tests/export_roundtrip.rs`; no exporter defect found);
+  keyboard focus fell to `<body>` when a control disabled itself during a save (Editor restores focus; shell edits
+  are queued so the Finish/Shape radios stay enabled); no online e2e (added `e2e/online.spec.ts`); the
+  unavailable message doubled its prefix and blamed CORS only (now one sentence naming both). Version 0.2.1.
+- Reviewer 1 findings left for Phase 4: README (screenshots, proxy self-hosting); a ~140 ms main-thread task when
+  500 ROMs open; GB/GBC drop shadow clipped at the image's bottom edge at default settings (fixing it moves the
+  composition, so goldens change: own commit, reviewer approval).
+- Next: a second fresh reviewer, fix its findings, then Phase 4.
 - Not done by C, optional (not in the brief): drag-and-drop for Replace; bulk label reset for a selection; P2
   items (undo, help).
 - Phase 4 notes: the 9.2 MB wasm is compiled once per Worker (up to 4 render + export); compile the module once
@@ -70,3 +78,5 @@ Phase 3:
   Waiting on track A.
 - 2026-12-03: Track A merged (gate 1: 58 fixtures, 0 failures against slot-mini). Real services wired; e2e suite on
   a synthetic SD card green (7 tests); docs updated; version 0.2.0. Next: reviewer passes.
+- 2026-12-03: Reviewer 1's findings fixed (round-trip and slot-mini acceptance tests, keyboard focus, online e2e,
+  art message); e2e 10 tests green ×3, 498 unit tests; version 0.2.1. Next: reviewer 2.

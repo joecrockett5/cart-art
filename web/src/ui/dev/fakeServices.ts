@@ -426,7 +426,11 @@ class FakeArt implements ArtApi {
     this.set({ state: 'untested', host });
     await delay((this.opts.stepMs ?? 30) * 15);
     const s: ArtStatus = /fail|down|unavailable/.test(host)
-      ? { state: 'unavailable', host, message: 'the index could not be read (no CORS headers)' }
+      ? {
+          state: 'unavailable',
+          host,
+          message: 'Online labels are unavailable: the index could not be read (no CORS headers).',
+        }
       : { state: 'ready', host, carts: 2875 };
     this.set(s);
     return s;

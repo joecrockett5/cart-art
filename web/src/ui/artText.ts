@@ -13,7 +13,8 @@ export function artLine(s: ArtStatus): string {
     case 'ready':
       return `Online labels from ${hostName(s.host)}: ${s.carts.toLocaleString('en')} games in the index.`;
     case 'unavailable':
-      return `Online labels are unavailable: ${s.message}`;
+      // The art client's messages are whole sentences ("Online labels are unavailable: …").
+      return s.message;
   }
 }
 

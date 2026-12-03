@@ -280,14 +280,22 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
 
 ## 12. Testing
 
-- Rust: the three gates, unit tests per module, and the slot-mini round-trip test (native).
+- Rust: the three gates, unit tests per module, and the slot-mini acceptance test
+  (`crates/cart-render/tests/export_roundtrip.rs`): slot-mini's own `cart_shell::layered`, `write_choice`, `scan`,
+  `label_art` and `cart_face_with` read the exported `cart_shell.txt` (fixtures in
+  `tests/fixtures/labels-export/`, written by the TS round trip with `UPDATE_FIXTURES=1`) and draw every kind of
+  label this app bakes.
 - Vitest: format (03 §7 vectors), ingest over synthetic ROMs (`web/src/test/roms.ts`), store derivation, zip
-  structure, export/re-import round trip, art client with mocked fetch, proxy with mocked fetch, UI components
+  structure, the `Labels/` export/re-import round trip (`web/src/export/roundtrip.test.ts`: every cart's
+  view after re-import equals its view before export), art client with mocked fetch, proxy with mocked fetch, UI components
   with fakes.
 - Playwright (`e2e/`): a synthetic SD card (`e2e/sdcard.ts`: generated ROMs, gradient labels, both
   `cart_shell.txt` files, a zipped ROM, an `Imgs/` folder) is written into the origin-private file system and
   returned by a stubbed `showDirectoryPicker`, so the tests use the real File System Access path with real,
   storable handles. (Playwright's upload for `<input webkitdirectory>` sends empty files for non-ASCII names.)
   Tests: open and import, thumbnails drawn, edits persist across a reload and Reopen, a single 1000×1000 RGBA PNG,
-  the selection zip's `GBA/`/`GB/`/`GBC/` folders, the `Labels/` zip, and a keyboard-only flow. The network guard
-  (`e2e/network-guard.ts`) is automatic and watches the whole browser context, Workers included.
+  the selection zip's `GBA/`/`GB/`/`GBC/` folders, the `Labels/` zip, keyboard-only selecting, editing and
+  downloading, and online labels against a mocked art host (`e2e/online.spec.ts`: CRC-keyed GETs only, no
+  replacing an imported label without asking, an unreachable host fails gracefully). The network guard
+  (`e2e/network-guard.ts`) is automatic and watches the whole browser context, Workers included; `allowedHosts`
+  admits the mocked host.

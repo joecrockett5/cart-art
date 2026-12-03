@@ -187,8 +187,8 @@ describe('status and settings', () => {
       message: blockedMessage(HOST),
     });
     expect(blockedMessage(HOST)).toBe(
-      "Online labels are unavailable: https://art.test/ can't be read from this page (it may block other sites). " +
-        'Set a proxy in Settings.',
+      "Online labels are unavailable: https://art.test/ can't be read from this page. It may be down, or it may " +
+        'not allow other sites; then set a proxy in Settings.',
     );
     const offline = makeDeps({ online: () => false });
     expect(await createArt(offline.deps).test(HOST)).toMatchObject({ message: OFFLINE_MESSAGE });

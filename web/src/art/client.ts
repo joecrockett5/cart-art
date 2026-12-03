@@ -45,9 +45,11 @@ export const OFF_MESSAGE = 'Online labels are off: set an art host in Settings.'
 export const INVALID_MESSAGE = 'Online labels are unavailable: the art host must be an https:// address.';
 export const OFFLINE_MESSAGE = "Online labels are unavailable: you're offline.";
 export const LOST_MESSAGE = "Couldn't reach the art host; try again later.";
+// The browser can't tell a host that is down from one that doesn't allow other sites (CORS): both are a failed
+// fetch. So the message names both.
 export const blockedMessage = (host: string): string =>
-  `Online labels are unavailable: ${host} can't be read from this page (it may block other sites). ` +
-  'Set a proxy in Settings.';
+  `Online labels are unavailable: ${host} can't be read from this page. It may be down, or it may not allow ` +
+  'other sites; then set a proxy in Settings.';
 
 export interface ArtDeps {
   store: Pick<StoreApi, 'putBlob' | 'setLabel'>;

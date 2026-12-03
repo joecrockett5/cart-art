@@ -57,6 +57,35 @@ export function isAcceptedImage(file: { name: string; type: string }): boolean {
   return /\.(png|jpe?g|webp)$/i.test(file.name);
 }
 
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled])';
+
+/**
+ * Focus `before` again if it can take focus; otherwise the nearest enabled control in its row, then its panel,
+ * then the dialog. (A button such as "Use text label" stays disabled once its action is done.)
+ */
+export function restoreFocus(before: HTMLElement): void {
+  if (before.isConnected && !before.matches(':disabled')) {
+    before.focus();
+    if (document.activeElement === before) return;
+  }
+  for (const scope of ['.row', '.panel', '[role="dialog"]']) {
+    const target = before.closest(scope)?.querySelector<HTMLElement>(FOCUSABLE);
+    if (target) {
+      target.focus();
+      return;
+    }
+  }
+  // `before` was replaced by a re-render: the open dialog.
+  for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+    const target = dialog.querySelector<HTMLElement>(FOCUSABLE);
+    if (target) {
+      target.focus();
+      return;
+    }
+  }
+}
+
 export function Editor(p: EditorProps) {
   const { services } = useUi();
   const { store, render, exporter, art, ingest } = services;
@@ -92,7 +121,21 @@ export function Editor(p: EditorProps) {
     }
   });
 
+  // Controls are disabled while an action runs, which drops keyboard focus to <body> when the focused one is among
+  // them. Remember what had focus and put it back (or on the nearest enabled control) once the action is done.
+  const focusBefore = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (busy || !focusBefore.current) return;
+    const before = focusBefore.current;
+    focusBefore.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    restoreFocus(before);
+  }, [busy]);
+
   const run = async (what: string, fn: () => Promise<void>) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) focusBefore.current = active;
     setBusy(what);
     setError(null);
     try {
@@ -109,16 +152,28 @@ export function Editor(p: EditorProps) {
   const gba = view.rom.system === 'GBA';
   const automatic = !view.shell;
 
-  const shellAction = (a: ShellAction) =>
-    run('shell', async () => {
+  // Shell controls stay enabled while an edit is saved (so arrow keys can walk a radio group), so edits are queued
+  // and each one is made from the view the previous one produced.
+  const latest = useRef(view);
+  latest.current = view;
+  const shellQueue = useRef<Promise<void>>(Promise.resolve());
+  const shellAction = (a: ShellAction) => {
+    const step = async () => {
+      const current = latest.current;
       const edit = shellEditFor(
         a,
-        view,
-        facts ?? (await services.render.headerFacts(view.rom.system, view.rom.header)),
+        current,
+        facts ?? (await services.render.headerFacts(current.rom.system, current.rom.header)),
       );
       if (!edit) return;
-      p.onViews(await store.setShell(p.library, view.rom.key, edit));
-    });
+      const views = await store.setShell(p.library, current.rom.key, edit);
+      latest.current = views.find((v) => v.rom.id === current.rom.id) ?? current;
+      p.onViews(views);
+    };
+    const next = shellQueue.current.then(() => run('shell', step));
+    shellQueue.current = next;
+    return next;
+  };
 
   const setLabel = (label: Parameters<typeof store.setLabel>[2], msg: string) =>
     run('label', async () => {
@@ -310,7 +365,7 @@ export function Editor(p: EditorProps) {
               )}
               <fieldset
                 class="shell-fields"
-                disabled={!view.shellEditable || busy === 'shell'}
+                disabled={!view.shellEditable}
                 aria-describedby={view.shellEditable ? undefined : 'shell-locked'}
               >
                 <legend class="sr-only">Shell options</legend>
