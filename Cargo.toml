@@ -21,6 +21,14 @@ panic = "abort"
 
 [profile.test]
 opt-level = 2
+
+# cart-render's build script rasterises and resamples the k = 3 templates. Its maths is deterministic (integers;
+# IEEE floats without fast-math), so the opt level does not change its output.
+[profile.dev.build-override]
+opt-level = 2
+
+[profile.release.build-override]
+opt-level = 2
 [profile.dev.package."*"]
 opt-level = 2
 
