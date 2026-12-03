@@ -87,7 +87,13 @@ then B's; D imports them with the signatures as they are.
   (`gba`, `bin` / `gb`, `gbc`, `dmg`, `bin`); `zip` and `7z` are listed as skipped, "zipped ROMs aren't supported yet".
 - Dotfiles (and macOS `._` files) are skipped silently.
 - Never infer GB vs GBC from the CGB flag: the flag chooses the shell, the folder chooses the platform (03 §1.3).
-- Two files with the same cart id: the first in sorted path order wins; the other is skipped as `duplicate`.
+- Two files with the same cart id (system + NFC stem): the first in sorted path order wins; the other is skipped as
+  `duplicate`.
+- Choosing `Roms/` or `Games/` itself (not the card root) works too: its `GBA`/`GB`/`GBC` children are platform
+  folders. Files that are neither ROMs nor skipped archives are ignored silently, not listed.
+- `GBAV` and other platform folders the app can't draw are listed as skipped, `unsupported-system`. Label PNGs in
+  `Labels/<SYS>/` that match no ROM are kept and counted in the library record (`unpairedLabels`), and the UI
+  lists them.
 - An SD card is detected by a `Labels/` folder at the root. Its `Labels/{GBA,GB,GBC}/*.png` (non-dotfiles) go to the
   `blobs` and `importedLabels` stores; `Labels/cart_shell.txt` and `App/slot-mini/data/cart_shell.txt` are kept as
   raw text in the library record. An undecodable user file disables shell import and export (03 §4.2).
@@ -227,6 +233,11 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
   algorithm (`setLine` over the imported user file; `auto` for a reset key that the system file has, otherwise the
   line is removed). Never writes `App/slot-mini/`. The zip is **merged** into the card's `Labels/`; the UI and README
   say so. Stems that cannot hold a shell line, NFD/NFC mismatches and labels the zip cannot remove are reported.
+- **Details found in Phase 2**: a label for a cart whose card already has a file in `Labels/<SYS>/` reuses that
+  file's name (its own spelling and case), so merging overwrites it rather than adding a second file. Zips use data
+  descriptors, which some readers (Java's `ZipInputStream`) reject; slot-mini, desktop unzip tools and browsers
+  read them. A cart the art host listed before but no longer lists keeps its earlier miss ("lost"), as slot-mini
+  does. The proxy sends CORS headers on errors too, so the app can show why a request failed.
 - **Round-trip test**: export → re-import (track B's importer) reproduces every view; a native Rust test feeds the
   exported `cart_shell.txt` and PNGs to slot-mini's real parser and decoder (brief §8).
 
@@ -250,7 +261,8 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
   app accepts.
 - **Grid**: virtualised so 1000 carts stay smooth; each card has its thumbnail (rendered on demand when visible),
   stem, system and source badges. Filter by system and text, sort by name, system or source. Selection: checkbox,
-  click, Shift+click ranges, select all/none/filtered; keyboard per `.claude/rules/web.md`.
+  click, Shift+click ranges, select all/none/filtered; keyboard per `.claude/rules/web.md`. A click on a card
+  toggles its selection; double-click, Enter or the card's Edit button opens the editor.
 - **Editor** (one cart): a large preview of the real 1000×1000 PNG on a checkerboard; shell (shape for GB/GBC,
   colour picker, hex, slot's 25-colour palette in `arranged()` order (05 §3), finish); label (replace, crop with pan
   and zoom, reset to imported, fetch online, use text label, clear); reset this cart; download.
@@ -272,5 +284,10 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
 - Vitest: format (03 §7 vectors), ingest over synthetic ROMs (`web/src/test/roms.ts`), store derivation, zip
   structure, export/re-import round trip, art client with mocked fetch, proxy with mocked fetch, UI components
   with fakes.
-- Playwright (`e2e/`, Phase 3): open a synthetic folder, edit, reload, download, keyboard-only flow, axe-style
-  checks, and the network guard on every test.
+- Playwright (`e2e/`): a synthetic SD card (`e2e/sdcard.ts`: generated ROMs, gradient labels, both
+  `cart_shell.txt` files, a zipped ROM, an `Imgs/` folder) is written into the origin-private file system and
+  returned by a stubbed `showDirectoryPicker`, so the tests use the real File System Access path with real,
+  storable handles. (Playwright's upload for `<input webkitdirectory>` sends empty files for non-ASCII names.)
+  Tests: open and import, thumbnails drawn, edits persist across a reload and Reopen, a single 1000×1000 RGBA PNG,
+  the selection zip's `GBA/`/`GB/`/`GBC/` folders, the `Labels/` zip, and a keyboard-only flow. The network guard
+  (`e2e/network-guard.ts`) is automatic and watches the whole browser context, Workers included.

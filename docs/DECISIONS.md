@@ -77,8 +77,9 @@ Writing `Labels/` directly to the card through the File System Access API (`show
   the k = 1 face, over pixels where either alpha > 0, colours composited over mid-grey (128). Pass: mean CIEDE2000
   < 2.0 and mean |Δα| < 2. Max per-channel difference and p99 are printed by the test and recorded in
   `docs/PROGRESS.md` when they change. A second check runs the real 1000 px output path (fill 90%, no shadow),
-  crops the cart's bounding box and box-downscales it to device size; its threshold is set from the first
-  measurement and recorded here by track A.
+  crops the cart's bounding box and box-downscales it to device size. Its thresholds, set from the first
+  measurement (worst mean ΔE 0.901 on `label_tall_alpha`, worst mean |Δα| 0.535 on GBC rounded, about 1.7×
+  headroom): mean CIEDE2000 < 1.5 and mean |Δα| < 1.0 (`crates/cart-render/tests/scale.rs`).
 - **Starting evidence:** D5's resampled shells measure RGB mean 0.4–0.6 levels, p99 ≤ 4.1 (02 §4.3).
 
 ## 2026-12-03 — D8. Text labels: layout at device scale, drawn at k
@@ -123,3 +124,9 @@ Writing `Labels/` directly to the card through the File System Access API (`show
 
 - `cart_shell.txt` is keyed by stem alone, so carts with the same NFC stem on different systems share one shell
   choice. Edits are stored per key, and the editor says when a choice applies to more than one cart.
+
+## 2026-12-03 — D14. `proxy/` has no `package.json`
+
+- The proxy's code is type-checked and tested with the web app (root `tsconfig`, Vitest). Deploying it needs
+  `wrangler`, which `proxy/README.md` runs through `npx wrangler …`. Adding it as a devDependency would put a large
+  tree in the lockfile that CI and the site never use, so there is none. Revisit if the proxy grows dependencies.
