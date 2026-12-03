@@ -88,7 +88,10 @@ Four tracks, each in its own worktree, merged by the lead:
   a full disk stops a label import and says so.
 - README with screenshots (synthetic card). Version 0.3.0. Checks on the merged tree: lint and typecheck clean,
   545 unit tests, 33 e2e tests, `cargo test --workspace` green (debug, ~2.5 min locally).
-- Next: push, CI green, create `main` from the bootstrap commit, open the PR into `main`, merge, confirm Pages.
+- CI green on `2d7e35a` (run 47222413601, perf spec included). Creating `main` from the bootstrap commit
+  (`88f2c0f`) through the GitHub API was refused by the session's permission check, so no PR is open yet. Next,
+  once the maintainer creates `main` (or allows it): open the PR into `main`, merge when CI is green, enable Pages
+  (Source: GitHub Actions), confirm the deploy.
 - Watch on CI: the perf spec's 100 ms long-task limit (GC pauses).
 
 ## Open items for the maintainer (brief §10)
