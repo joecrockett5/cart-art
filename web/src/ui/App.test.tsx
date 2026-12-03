@@ -1,0 +1,191 @@
+// The app against the fakes: open a library, keyboard selection in the grid, the editor dialog's focus handling,
+// the bulk shell edit and the fetch-replace confirmation.
+
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import { createFakeServices } from './dev/fakeServices';
+
+let root: HTMLDivElement;
+
+beforeEach(() => {
+  root = document.createElement('div');
+  document.body.append(root);
+  // jsdom has no canvas: the thumbnails and the preview are skipped quietly.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  if (typeof ImageData === 'undefined') {
+    vi.stubGlobal(
+      'ImageData',
+      class {
+        constructor(
+          readonly data: Uint8ClampedArray,
+          readonly width: number,
+          readonly height: number,
+        ) {}
+      },
+    );
+  }
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:test';
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => undefined;
+});
+
+afterEach(() => {
+  render(null, root);
+  root.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const tick = (ms = 0) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+async function until<T>(fn: () => T | null | undefined | false, what: string): Promise<T> {
+  for (let i = 0; i < 200; i++) {
+    const v = fn();
+    if (v) return v;
+    await tick(5);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+const button = (name: string | RegExp) =>
+  [...document.querySelectorAll('button')].find((b) =>
+    typeof name === 'string' ? b.textContent?.trim() === name : name.test(b.textContent ?? ''),
+  );
+const cell = (i: number) => document.querySelector<HTMLElement>(`[role="gridcell"][data-index="${i}"]`)!;
+const selected = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="gridcell"][aria-selected="true"]')].map((c) =>
+    Number(c.dataset.index),
+  );
+
+function key(target: Element, k: string, mods: KeyboardEventInit = {}) {
+  return act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods }));
+  });
+}
+
+async function openLibrary() {
+  const services = createFakeServices({ stepMs: 0, remembered: true, canPickDirectory: false });
+  await act(() => render(<App services={services} />, root));
+  const reopen = await until(() => button(/Reopen SDCARD/), 'the reopen button');
+  await act(() => reopen.click());
+  await until(() => document.querySelector('[role="grid"]'), 'the grid');
+  return services;
+}
+
+describe('App', () => {
+  it('starts on the empty state with the heading and an Open button', async () => {
+    const services = createFakeServices({ stepMs: 0, canPickDirectory: false });
+    await act(() => render(<App services={services} />, root));
+    expect(document.querySelector('h1')?.textContent).toBe('slot cart art');
+    expect(button('Open ROMs folder')).toBeTruthy();
+    expect(button(/Reopen/)).toBeUndefined();
+  });
+
+  it('opens a library and lists the skipped files', async () => {
+    await openLibrary();
+    expect(document.body.textContent).toContain("2 zipped ROMs aren't supported yet");
+    expect(document.querySelectorAll('[role="gridcell"]').length).toBeGreaterThan(10);
+  });
+
+  it('selects with the keyboard: arrows, Space, Shift+Space, Shift+arrow, Ctrl+A and Escape', async () => {
+    await openLibrary();
+    cell(0).focus();
+    await key(cell(0), ' ');
+    expect(selected()).toEqual([0]);
+    await key(cell(0), 'ArrowRight');
+    await key(cell(1), 'ArrowRight');
+    expect(document.activeElement).toBe(cell(2));
+    await key(cell(2), ' ', { shiftKey: true });
+    expect(selected()).toEqual([0, 1, 2]);
+    await key(cell(2), 'ArrowRight', { shiftKey: true });
+    expect(selected()).toEqual([0, 1, 2, 3]);
+    await key(cell(3), 'Escape');
+    expect(selected()).toEqual([]);
+    await key(cell(3), 'a', { ctrlKey: true });
+    expect(selected().length).toBe(document.querySelectorAll('[role="gridcell"]').length);
+    expect(document.body.textContent).toContain('41 selected');
+  });
+
+  it('Shift+click selects a range from the last click', async () => {
+    await openLibrary();
+    await act(() => cell(1).click());
+    await act(() => {
+      cell(4).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    });
+    expect(selected()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('Enter opens the editor as a modal; Escape closes it and focus returns to the card', async () => {
+    await openLibrary();
+    cell(3).focus();
+    // Drill Dozer's shell is locked, so the editor's first controls sit in a disabled fieldset and are skipped.
+    await key(cell(3), 'Enter');
+    const dialog = await until(() => document.querySelector<HTMLElement>('[role="dialog"]'), 'the editor');
+    expect(document.getElementById('main-content')!.inert).toBe(true);
+    expect(dialog.querySelector('h2')?.textContent).toBe('Drill Dozer (USA)');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await key(document.activeElement!, 'Escape');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.getElementById('main-content')!.inert).toBe(false);
+    expect(document.activeElement).toBe(cell(3));
+  });
+
+  it('bulk edit applies a palette colour to every selected cart', async () => {
+    const services = await openLibrary();
+    const spy = vi.spyOn(services.store, 'setShells');
+    cell(0).focus();
+    await key(cell(0), ' ');
+    await key(cell(0), 'ArrowRight', { shiftKey: true });
+    await key(cell(1), 'ArrowRight', { shiftKey: true });
+    await act(() => button('Colour…')!.click());
+    const ruby = document.querySelector<HTMLButtonElement>('[aria-label="Pokémon Ruby, clear"]')!;
+    await act(() => ruby.click());
+    await until(
+      () => spy.mock.calls.length > 0 && !button('Colour…')?.closest('fieldset')?.disabled,
+      'setShells',
+    );
+    // #Unlicensed Test Cart (index 0) can't have a shell line, so two keys are written.
+    const keys = spy.mock.calls.flatMap((c) => c[1]);
+    expect(keys).toHaveLength(2);
+    expect(spy.mock.calls[0]![2]).toEqual({ shell: { outline: 'auto', colour: 'c2332e', finish: 'clear' } });
+  });
+
+  it('bulk download runs as a task; Done returns focus to the Download button', async () => {
+    await openLibrary();
+    cell(0).focus();
+    await key(cell(0), ' ');
+    await key(cell(0), 'ArrowRight', { shiftKey: true });
+    const download = button('Download 2 PNGs')!;
+    download.focus();
+    await act(() => download.click());
+    const done = await until(() => button('Done'), 'the result');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Saved 2 images');
+    expect(document.activeElement).toBe(done);
+    await act(() => done.click());
+    await tick(5);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(button('Download 2 PNGs'));
+  });
+
+  it('asks before an online label replaces an SD card label', async () => {
+    const services = await openLibrary();
+    await services.art.test('https://art.example.test/');
+    // Advance Wars has an imported SD label.
+    const idx = [...document.querySelectorAll<HTMLElement>('[role="gridcell"]')].find((c) =>
+      c.getAttribute('aria-label')?.startsWith('Advance Wars'),
+    )!.dataset.index!;
+    cell(Number(idx)).focus();
+    await key(cell(Number(idx)), 'Enter');
+    await until(() => document.querySelector('[role="dialog"]'), 'the editor');
+    await act(() => button('Fetch online')!.click());
+    const use = await until(() => button('Use this label'), 'the fetched label');
+    await act(() => use.click());
+    const confirm = await until(() => document.querySelector('[role="alertdialog"]'), 'the confirmation');
+    expect(confirm.textContent).toContain('label from your SD card');
+    const setLabel = vi.spyOn(services.store, 'setLabel');
+    await act(() => button('Replace')!.click());
+    await until(() => setLabel.mock.calls.length > 0, 'setLabel');
+    expect(setLabel.mock.calls[0]![2]).toMatchObject({ kind: 'art', origin: 'online' });
+  });
+});
