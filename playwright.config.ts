@@ -11,6 +11,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}/`,
     trace: 'off',
+    // Chromium names a download with a non-ASCII name "download" under the C locale (no LANG), as in some
+    // containers; the tests check Unicode file names, so give the browser a UTF-8 locale.
+    launchOptions: { env: { ...process.env, LANG: process.env.LANG || 'C.UTF-8' } },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
