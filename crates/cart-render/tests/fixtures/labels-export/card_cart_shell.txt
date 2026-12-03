@@ -1,0 +1,7 @@
+# my shells
+Advance Wars (USA) = auto 3366ff clear
+Pokémon Pinball (NFD) = notched 112233 solid
+Dr. Mario [!] = notched cc0000 solid
+broken line
+Shantae = notched 000000 solid
+Wario Land 3 = auto
