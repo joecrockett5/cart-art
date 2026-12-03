@@ -147,6 +147,19 @@ export function setLine(text: string, stem: string, value: string | null): strin
   return iniSet(text, want, value);
 }
 
+/**
+ * The value `cart_shell::write_choice` writes for a stem: the choice, or on reset (`undefined`) `auto` when the
+ * system file has a choice for the key (so the user layer removes it), otherwise `null` (remove the line).
+ */
+export function choiceLineValue(
+  system: Map<string, ShellChoice>,
+  stem: string,
+  choice?: ShellChoice,
+): string | null {
+  if (choice) return toValue(choice);
+  return system.has(shellKey(stem)) ? 'auto' : null;
+}
+
 /** Decode a `cart_shell.txt` the way slot-mini does: strict UTF-8, BOM kept as a character. null = unreadable. */
 export function decodeShellFile(bytes: Uint8Array): string | null {
   try {

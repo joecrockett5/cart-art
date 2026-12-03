@@ -76,3 +76,21 @@ export function romFile(bytes: Uint8Array, relativePath: string, lastModified = 
   Object.defineProperty(file, 'webkitRelativePath', { value: relativePath });
   return file;
 }
+
+/** slot-mini's `header_rom` (tests/gb.rs:98-106): a bare GB header of `len` bytes, everything else zero. */
+export function gbHeaderRom(title: string, code: string, cgb: number, dest: number, len = 0x150): Uint8Array {
+  const bytes = new Uint8Array(Math.max(len, 0x150));
+  bytes.set(new TextEncoder().encode(title), 0x134);
+  bytes.set(new TextEncoder().encode(code), 0x13f);
+  bytes[0x143] = cgb;
+  bytes[0x14a] = dest;
+  return bytes.subarray(0, len);
+}
+
+/** A bare GBA header (03-file-formats §2.4): title at 0xA0, code at 0xAC, `len` bytes, everything else zero. */
+export function gbaHeaderRom(title: Uint8Array | string, code: string, len = 0xb0): Uint8Array {
+  const bytes = new Uint8Array(Math.max(len, 0xb0));
+  bytes.set(typeof title === 'string' ? new TextEncoder().encode(title) : title, 0xa0);
+  bytes.set(new TextEncoder().encode(code), 0xac);
+  return bytes.subarray(0, len);
+}
