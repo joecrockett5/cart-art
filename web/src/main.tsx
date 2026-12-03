@@ -1,12 +1,6 @@
 import { render } from 'preact';
+import './styles/app.css';
+import { App } from './ui/App';
+import { createServices } from './ui/services';
 
-function App() {
-  return (
-    <main>
-      <h1>slot cart art</h1>
-      <p>Cartridge images for your GB, GBC and GBA ROMs, made in your browser.</p>
-    </main>
-  );
-}
-
-render(<App />, document.getElementById('app')!);
+render(<App services={createServices()} />, document.getElementById('app')!);

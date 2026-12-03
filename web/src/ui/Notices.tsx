@@ -1,0 +1,186 @@
+// Notices above the grid: files skipped on import (brief §5.1), errors, and the progress dialog for long tasks.
+
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
+import type { SkippedFile } from '../types';
+import { Dialog } from './Dialog';
+
+const REASON: Record<SkippedFile['reason'], (n: number) => string> = {
+  zipped: (n) =>
+    `${n} zipped ROM${n === 1 ? '' : 's'} ${n === 1 ? "isn't" : "aren't"} supported yet: unzip ${n === 1 ? 'it' : 'them'} to include ${n === 1 ? 'it' : 'them'}.`,
+  'unknown-extension': (n) =>
+    `${n} file${n === 1 ? '' : 's'} ${n === 1 ? "isn't a" : "aren't"} GB, GBC or GBA ROM${n === 1 ? '' : 's'}.`,
+  duplicate: (n) =>
+    `${n} ROM${n === 1 ? ' has' : 's have'} the same name as another in the same system folder; the first one is used.`,
+  unreadable: (n) => `${n} file${n === 1 ? '' : 's'} couldn't be read.`,
+};
+
+export function skippedSummary(skipped: readonly SkippedFile[]): string[] {
+  const by = new Map<SkippedFile['reason'], number>();
+  for (const s of skipped) by.set(s.reason, (by.get(s.reason) ?? 0) + 1);
+  return (['zipped', 'unknown-extension', 'duplicate', 'unreadable'] as const)
+    .filter((r) => by.has(r))
+    .map((r) => REASON[r](by.get(r)!));
+}
+
+export function SkippedNotice({
+  skipped,
+  onDismiss,
+}: {
+  skipped: readonly SkippedFile[];
+  onDismiss: () => void;
+}) {
+  if (skipped.length === 0) return null;
+  return (
+    <div class="notice" role="region" aria-label="Skipped files">
+      <div class="notice-text">
+        {skippedSummary(skipped).map((s) => (
+          <p key={s}>{s}</p>
+        ))}
+        <details>
+          <summary>Show the {skipped.length === 1 ? 'file' : `${skipped.length} files`}</summary>
+          <ul class="file-list">
+            {skipped.map((s) => (
+              <li key={s.path}>
+                <code>{s.path}</code> <span class="muted">({s.reason.replace('-', ' ')})</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Dismiss the skipped files notice"
+        onClick={onDismiss}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+export function ErrorBanner({
+  message,
+  onRetry,
+  onDismiss,
+}: {
+  message: string;
+  onRetry?: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div class="notice error" role="alert">
+      <div class="notice-text">
+        <p>{message}</p>
+      </div>
+      <div class="row">
+        {onRetry && (
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => void navigator.clipboard?.writeText(message).catch(() => undefined)}
+          title="Copy the error to the clipboard"
+        >
+          Copy details
+        </button>
+        <button type="button" class="icon-button" aria-label="Dismiss the error" onClick={onDismiss}>
+          ×
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export interface TaskResult {
+  heading: string;
+  lines: string[];
+  error?: boolean;
+}
+
+export interface TaskState {
+  title: string;
+  done: number;
+  total: number;
+  /** Note shown during the task (e.g. the Labels/ merge reminder). */
+  note?: ComponentChildren;
+  result?: TaskResult;
+}
+
+export function ProgressDialog({
+  task,
+  onCancel,
+  onClose,
+}: {
+  task: TaskState;
+  onCancel: () => void;
+  onClose: () => void;
+}) {
+  const finished = !!task.result;
+  const done = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (finished) done.current?.focus();
+  }, [finished]);
+  const pct = task.total > 0 ? Math.round((task.done / task.total) * 100) : 0;
+  return (
+    <Dialog
+      title={task.title}
+      onClose={finished ? onClose : onCancel}
+      class="dialog-small"
+      hideClose={!finished}
+    >
+      {task.note}
+      {!finished ? (
+        <>
+          <div
+            class="progress-block"
+            role="progressbar"
+            aria-label={task.title}
+            aria-valuemin={0}
+            aria-valuemax={task.total || 1}
+            aria-valuenow={task.done}
+            aria-valuetext={task.total ? `${task.done} of ${task.total}` : 'Starting'}
+          >
+            <span>
+              {task.total
+                ? `${task.done.toLocaleString('en')} of ${task.total.toLocaleString('en')}`
+                : 'Starting…'}
+            </span>
+            <span class="bar" aria-hidden="true">
+              <span style={{ width: `${pct}%` }} />
+            </span>
+          </div>
+          <div class="dialog-actions">
+            <button type="button" onClick={onCancel} data-autofocus>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div role="status" class={task.result!.error ? 'result error' : 'result'}>
+            <p>
+              <strong>{task.result!.heading}</strong>
+            </p>
+            {task.result!.lines.length > 0 && (
+              <ul>
+                {task.result!.lines.slice(0, 50).map((l, i) => (
+                  <li key={i}>{l}</li>
+                ))}
+                {task.result!.lines.length > 50 && <li>…and {task.result!.lines.length - 50} more</li>}
+              </ul>
+            )}
+          </div>
+          <div class="dialog-actions">
+            <button ref={done} type="button" class="primary" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </>
+      )}
+    </Dialog>
+  );
+}

@@ -1,0 +1,215 @@
+// Settings (brief §4.4, §5.4): output fill, padding and shadow; the art host with a Test button (DECISIONS D10).
+
+import { useState } from 'preact/hooks';
+import type { ArtApi, ArtStatus } from '../services';
+import type { Settings } from '../types';
+import { DEFAULT_SETTINGS } from '../types';
+import { Dialog } from './Dialog';
+import { artLine, normaliseHost } from './artText';
+
+export interface SettingsDialogProps {
+  settings: Settings;
+  art: ArtApi;
+  status: ArtStatus;
+  onSave: (s: Settings) => Promise<void>;
+  onClose: () => void;
+}
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo;
+
+function NumberRange(p: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  disabled?: boolean;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div class="field number-range">
+      <label for={p.id}>{p.label}</label>
+      <input
+        type="range"
+        min={p.min}
+        max={p.max}
+        value={p.value}
+        disabled={p.disabled}
+        aria-label={`${p.label} slider`}
+        aria-valuetext={`${p.value}${p.unit}`}
+        onInput={(e) => p.onChange(clamp(Number((e.currentTarget as HTMLInputElement).value), p.min, p.max))}
+      />
+      <span class="number-wrap">
+        <input
+          id={p.id}
+          type="number"
+          min={p.min}
+          max={p.max}
+          value={p.value}
+          disabled={p.disabled}
+          onChange={(e) =>
+            p.onChange(clamp(Number((e.currentTarget as HTMLInputElement).value), p.min, p.max))
+          }
+        />
+        <span aria-hidden="true">{p.unit}</span>
+      </span>
+    </div>
+  );
+}
+
+export function SettingsDialog(p: SettingsDialogProps) {
+  const [draft, setDraft] = useState<Settings>(p.settings);
+  const [hostText, setHostText] = useState(p.settings.artHost);
+  const [hostError, setHostError] = useState<string | null>(null);
+  const [tested, setTested] = useState<ArtStatus | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const set = (patch: Partial<Settings>) => setDraft((d) => ({ ...d, ...patch }));
+
+  const host = (): string | null => {
+    const h = normaliseHost(hostText);
+    setHostError(
+      h === null
+        ? 'Enter a web address starting with https://, or leave it empty to turn online labels off.'
+        : null,
+    );
+    return h;
+  };
+
+  const test = async () => {
+    const h = host();
+    if (h === null) return;
+    if (h === '') {
+      setTested({ state: 'off' });
+      return;
+    }
+    setTesting(true);
+    try {
+      setTested(await p.art.test(h));
+    } catch (e) {
+      setTested({ state: 'unavailable', host: h, message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    const h = host();
+    if (h === null) return;
+    setSaving(true);
+    try {
+      await p.onSave({ ...draft, artHost: h });
+      p.onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const shown = tested ?? (hostText.trim() === p.settings.artHost ? p.status : null);
+
+  return (
+    <Dialog title="Settings" onClose={p.onClose} class="dialog-settings">
+      <form onSubmit={save}>
+        <fieldset>
+          <legend>Output image</legend>
+          <p class="hint">Every PNG is 1000 × 1000 with a transparent background.</p>
+          <NumberRange
+            id="set-fill"
+            label="Cart size"
+            unit="%"
+            min={50}
+            max={100}
+            value={draft.fillPercent}
+            onChange={(fillPercent) => set({ fillPercent })}
+          />
+          <NumberRange
+            id="set-pad"
+            label="Padding"
+            unit=" px"
+            min={0}
+            max={200}
+            value={draft.paddingPx}
+            onChange={(paddingPx) => set({ paddingPx })}
+          />
+          <div class="field">
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={draft.shadow}
+                onChange={(e) => set({ shadow: (e.currentTarget as HTMLInputElement).checked })}
+              />
+              Drop shadow
+            </label>
+          </div>
+          <NumberRange
+            id="set-shadow"
+            label="Shadow strength"
+            unit="%"
+            min={0}
+            max={100}
+            value={draft.shadowStrength}
+            disabled={!draft.shadow}
+            onChange={(shadowStrength) => set({ shadowStrength })}
+          />
+          <button
+            type="button"
+            class="link"
+            onClick={() => setDraft((d) => ({ ...DEFAULT_SETTINGS, artHost: d.artHost }))}
+          >
+            Restore output defaults
+          </button>
+        </fieldset>
+        <fieldset>
+          <legend>Online labels</legend>
+          <div class="field">
+            <label for="set-host">Art host</label>
+            <div class="row">
+              <input
+                id="set-host"
+                type="url"
+                inputMode="url"
+                placeholder="https://example.org/art/"
+                value={hostText}
+                aria-invalid={hostError ? 'true' : 'false'}
+                aria-describedby={`set-host-note${hostError ? ' set-host-err' : ''}`}
+                onInput={(e) => {
+                  setHostText((e.currentTarget as HTMLInputElement).value);
+                  setHostError(null);
+                  setTested(null);
+                }}
+              />
+              <button type="button" onClick={() => void test()} disabled={testing}>
+                {testing ? 'Testing…' : 'Test'}
+              </button>
+            </div>
+            {hostError && (
+              <p id="set-host-err" class="field-error" role="alert">
+                {hostError}
+              </p>
+            )}
+            <p id="set-host-note" class="hint">
+              Labels are looked up by each ROM's CRC. Only the CRC-keyed index and label files are requested;
+              no file names or ROM data leave your computer. Leave empty to turn online labels off.
+            </p>
+            {shown && (
+              <p class={`art-status art-${shown.state}`} role="status">
+                {shown.state === 'off' ? 'Online labels are off.' : artLine(shown)}
+              </p>
+            )}
+          </div>
+        </fieldset>
+        <div class="dialog-actions">
+          <button type="button" onClick={p.onClose}>
+            Cancel
+          </button>
+          <button type="submit" class="primary" disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
