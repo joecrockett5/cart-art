@@ -223,4 +223,85 @@ describe('App', () => {
     await until(() => setLabel.mock.calls.length > 0, 'setLabel');
     expect(setLabel.mock.calls[0]![2]).toMatchObject({ kind: 'art', origin: 'online' });
   });
+
+  describe('error states', () => {
+    const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent ?? '');
+    const reopenClick = async () => {
+      const b = await until(() => button(/Reopen SDCARD/), 'the reopen button');
+      await act(() => b.click());
+    };
+
+    it("says when the browser won't store data", async () => {
+      const services = createFakeServices({ stepMs: 0, canPickDirectory: false });
+      const err = new DOMException('The operation is insecure.', 'SecurityError');
+      services.store.getSettings = () => Promise.reject(err);
+      services.store.lastLibrary = () => Promise.reject(err);
+      await act(() => render(<App services={services} />, root));
+      const text = await until(() => alerts().find((a) => a.includes('store data')), 'the storage alert');
+      expect(text).toContain('Private windows in some browsers do this');
+      expect(text).toContain('The operation is insecure.');
+      expect(alerts()).toHaveLength(1);
+      expect(button('Reload the page')).toBeTruthy();
+    });
+
+    it("says once when the renderer didn't start", async () => {
+      const services = createFakeServices({ stepMs: 0, remembered: true, canPickDirectory: false });
+      services.render.headerFacts = () => Promise.reject(new Error('WebAssembly.instantiate(): bad magic'));
+      await act(() => render(<App services={services} />, root));
+      await reopenClick();
+      const text = await until(
+        () => alerts().find((a) => a.includes("can't be drawn")),
+        'the renderer alert',
+      );
+      expect(text).toContain('bad magic');
+      expect(alerts().filter((a) => a.includes("can't be drawn"))).toHaveLength(1);
+    });
+
+    it('offers the picker when a remembered folder is refused', async () => {
+      const services = createFakeServices({ stepMs: 0, remembered: true, canPickDirectory: false });
+      services.ingest.reopen = () => Promise.resolve(false);
+      await act(() => render(<App services={services} />, root));
+      await reopenClick();
+      const text = await until(() => alerts()[0], 'the alert');
+      expect(text).toContain("The browser didn't give access to SDCARD again");
+      expect(button('Choose the folder…')).toBeTruthy();
+      expect(button('Retry')).toBeUndefined();
+      expect(button('Open ROMs folder')).toBeTruthy();
+    });
+
+    it('says a remembered folder that is gone may have moved', async () => {
+      const services = createFakeServices({ stepMs: 0, remembered: true, canPickDirectory: false });
+      services.ingest.reopen = () =>
+        Promise.reject(new Error('A requested file or directory could not be found.'));
+      await act(() => render(<App services={services} />, root));
+      await reopenClick();
+      const text = await until(() => alerts()[0], 'the alert');
+      expect(text).toContain("SDCARD can't be read any more: it may have been moved, renamed or deleted");
+      expect(button('Choose the folder…')).toBeTruthy();
+    });
+
+    it("leaves the progress screen when the opened library can't be loaded", async () => {
+      const services = createFakeServices({ stepMs: 0, remembered: true, canPickDirectory: false });
+      services.store.load = () => Promise.reject(new DOMException('Quota exceeded.', 'QuotaExceededError'));
+      await act(() => render(<App services={services} />, root));
+      await reopenClick();
+      const text = await until(() => alerts()[0], 'the alert');
+      expect(text).toContain("SDCARD was read but couldn't be loaded. There's no room left to save this");
+      expect(button('Open ROMs folder')).toBeTruthy();
+    });
+
+    it('says what failed when a download stops part-way', async () => {
+      const services = await openLibrary();
+      services.exporter.downloadImages = () =>
+        Promise.reject(new DOMException('The disk is full.', 'QuotaExceededError'));
+      cell(0).focus();
+      await key(cell(0), ' ');
+      await act(() => button(/^Download 1 PNG/)!.click());
+      const done = await until(() => button('Done'), 'the result');
+      const dialog = done.closest('[role="dialog"]')!;
+      expect(dialog.textContent).toContain("The zip wasn't saved.");
+      expect(dialog.textContent).toContain('the part already written was discarded');
+      expect(dialog.querySelector('[role="status"]')!.textContent).toBe("The zip wasn't saved.");
+    });
+  });
 });

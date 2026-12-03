@@ -10,7 +10,14 @@ import { BulkBar } from './BulkBar';
 import { ConfirmDialog, Dialog } from './Dialog';
 import { Editor } from './Editor';
 import { Grid } from './Grid';
-import { ErrorBanner, ProgressDialog, SkippedNotice, type TaskResult, type TaskState } from './Notices';
+import {
+  ErrorBanner,
+  ProgressDialog,
+  SkippedNotice,
+  type ErrorAction,
+  type TaskResult,
+  type TaskState,
+} from './Notices';
 import { SettingsDialog } from './SettingsDialog';
 import {
   FolderInput,
@@ -23,6 +30,15 @@ import {
 import { Toolbar } from './Toolbar';
 import { ART_OFF, artLine } from './artText';
 import { Ctx, FactsCache, type UiContext } from './context';
+import {
+  describeError,
+  noMatchText,
+  noRomsText,
+  rendererUnavailableText,
+  reopenDeniedText,
+  reopenFailedText,
+  storageUnavailableText,
+} from './errors';
 import { DEFAULT_FILTER, type FilterState, visibleViews } from './filter';
 import { type ShellAction, mergeViews, shellEditFor } from './labels';
 import {
@@ -64,7 +80,13 @@ export function App({ services }: { services: Services }) {
   const [views, setViews] = useState<CartView[]>([]);
   const [skipped, setSkipped] = useState<SkippedFile[]>([]);
   const [unpaired, setUnpaired] = useState<string[]>([]);
-  const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
+  const [error, setError] = useState<{ message: string; retry?: () => void; action?: ErrorAction } | null>(
+    null,
+  );
+  /** IndexedDB failed at start-up: nothing can be opened or saved (e.g. some private windows, a full disk). */
+  const [storageError, setStorageError] = useState<string | null>(null);
+  /** The renderer didn't start: no thumbnails, previews or downloads. */
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -80,8 +102,9 @@ export function App({ services }: { services: Services }) {
   const opened = useRef<File[] | FileSystemDirectoryHandle | string | null>(null);
 
   useEffect(() => {
-    void store.getSettings().then(setSettings);
-    void store.lastLibrary().then(setLast);
+    const failed = (e: unknown) => setStorageError(storageUnavailableText(e));
+    void store.getSettings().then(setSettings, failed);
+    void store.lastLibrary().then(setLast, failed);
     return art.subscribe(setArtStatus);
   }, [services]);
 
@@ -131,6 +154,22 @@ export function App({ services }: { services: Services }) {
 
   const update = useCallback((updated: CartView[]) => setViews((vs) => mergeViews(vs, updated)), []);
 
+  // Check the renderer once a library with carts shows, so a renderer that didn't load (its WebAssembly blocked
+  // or missing) is reported once, plainly, rather than only as "No preview" on every card. `headerFacts` is the
+  // cheapest call and can't fail for a GBA header once the engine is up.
+  const hasCarts = phase === 'library' && views.length > 0;
+  useEffect(() => {
+    if (!hasCarts) return;
+    let live = true;
+    services.render.headerFacts('GBA', new Uint8Array(0)).then(
+      () => live && setRenderError(null),
+      (e: unknown) => live && setRenderError(rendererUnavailableText(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [hasCarts, services]);
+
   // ------------------------------------------------------------------ opening a folder
 
   const onEvent = useCallback(
@@ -141,17 +180,24 @@ export function App({ services }: { services: Services }) {
           else setProgress(e);
           break;
         case 'ready':
-          void store.load(e.library).then((snap) => {
-            setLibraryId(e.library);
-            setViews(snap.views);
-            setSkipped(e.skipped);
-            setUnpaired(snap.library.unpairedLabels ?? []);
-            setSelection(EMPTY_SELECTION);
-            setFocusIndex(0);
-            setPhase('library');
-            setLast(snap.library);
-            setStatus(`Opened ${e.library}: ${plural(e.carts, 'cart')}.`);
-          });
+          void store.load(e.library).then(
+            (snap) => {
+              setLibraryId(e.library);
+              setViews(snap.views);
+              setSkipped(e.skipped);
+              setUnpaired(snap.library.unpairedLabels ?? []);
+              setSelection(EMPTY_SELECTION);
+              setFocusIndex(0);
+              setPhase('library');
+              setLast(snap.library);
+              setStatus(`Opened ${e.library}: ${plural(e.carts, 'cart')}.`);
+            },
+            (err: unknown) => {
+              // Without this the progress screen stayed up for good.
+              setPhase((p) => (p === 'ingesting' ? 'start' : p));
+              setError({ message: `${e.library} was read but couldn't be loaded. ${describeError(err)}` });
+            },
+          );
           break;
         case 'crc': {
           const crcs = new Map(e.items.map((i) => [i.id, i.crc]));
@@ -164,7 +210,7 @@ export function App({ services }: { services: Services }) {
           setCrcProgress(null);
           break;
         case 'error':
-          setError({ message: e.message });
+          setError({ message: describeError(e.message) });
           break;
         case 'layout':
           break;
@@ -173,22 +219,28 @@ export function App({ services }: { services: Services }) {
     [store],
   );
 
-  const startOpen = async (name: string, run: () => Promise<unknown>) => {
+  const startOpen = async (name: string, run: () => Promise<unknown>, reopening = false) => {
     setOpening(name);
     setProgress(null);
     setCrcProgress(null);
     setError(null);
     setEditorId(null);
     setPhase('ingesting');
+    const back = () => setPhase((p) => (p === 'ingesting' ? (libraryId ? 'library' : 'start') : p));
     try {
       const ok = await run();
-      if (ok === false) throw new Error(`${name} can't be reopened: choose the folder again.`);
+      if (ok === false) {
+        // Permission refused, or no stored handle: asking again gives the same answer, so offer the picker.
+        back();
+        setError({ message: reopenDeniedText(name), action: chooseAgain });
+      }
     } catch (e) {
-      setPhase((p) => (p === 'ingesting' ? (libraryId ? 'library' : 'start') : p));
-      setError({
-        message: e instanceof Error ? e.message : String(e),
-        retry: () => void retryOpen(),
-      });
+      back();
+      setError(
+        reopening
+          ? { message: reopenFailedText(name, e), action: chooseAgain, retry: () => void retryOpen() }
+          : { message: describeError(e), retry: () => void retryOpen() },
+      );
     }
   };
 
@@ -203,7 +255,7 @@ export function App({ services }: { services: Services }) {
   };
   const reopen = (id: string) => {
     opened.current = id;
-    void startOpen(id, () => ingest.reopen(id, onEvent));
+    void startOpen(id, () => ingest.reopen(id, onEvent), true);
   };
   const retryOpen = () => {
     const o = opened.current;
@@ -212,6 +264,13 @@ export function App({ services }: { services: Services }) {
     else if (o) openHandle(o);
   };
   const openAnother = () => void pickFolder(ingest.canPickDirectory, folderInput.current, openHandle);
+  const chooseAgain: ErrorAction = {
+    label: 'Choose the folder…',
+    run: () => {
+      setError(null);
+      openAnother();
+    },
+  };
 
   // ------------------------------------------------------------------ selection
 
@@ -257,6 +316,8 @@ export function App({ services }: { services: Services }) {
       signal: AbortSignal,
     ) => Promise<TaskResult>,
     note?: TaskState['note'],
+    /** What a failure means for this task, e.g. that nothing was saved. */
+    failed: { heading: string; line: string } = { heading: 'Something went wrong.', line: '' },
   ) => {
     const ctl = new AbortController();
     abort.current = ctl;
@@ -272,8 +333,8 @@ export function App({ services }: { services: Services }) {
       const result: TaskResult = isAbort(e)
         ? { heading: 'Cancelled.', lines: [] }
         : {
-            heading: 'Something went wrong.',
-            lines: [e instanceof Error ? e.message : String(e)],
+            heading: failed.heading,
+            lines: [describeError(e), failed.line].filter(Boolean),
             error: true,
           };
       setTask((t) => (t ? { ...t, result } : t));
@@ -287,11 +348,22 @@ export function App({ services }: { services: Services }) {
     ...r.warnings,
   ];
 
+  /** An export stops at its first error and the partial file is thrown away (export/client.ts `finish`). */
+  const zipFailed = {
+    heading: "The zip wasn't saved.",
+    line: 'It stopped part-way, and the part already written was discarded. Fix the problem above, then export again.',
+  };
+
   const downloadSelected = () =>
-    void runTask(`Downloading ${plural(selectedViews.length, 'PNG')}`, async (onProgress, signal) => {
-      const r = await exporter.downloadImages(selectedViews, settings, onProgress, signal);
-      return { heading: `Saved ${plural(r.written, 'image')} in one zip.`, lines: reportLines(r) };
-    });
+    void runTask(
+      `Downloading ${plural(selectedViews.length, 'PNG')}`,
+      async (onProgress, signal) => {
+        const r = await exporter.downloadImages(selectedViews, settings, onProgress, signal);
+        return { heading: `Saved ${plural(r.written, 'image')} in one zip.`, lines: reportLines(r) };
+      },
+      undefined,
+      zipFailed,
+    );
 
   const exportLabels = () => {
     if (!libraryId) return;
@@ -306,6 +378,7 @@ export function App({ services }: { services: Services }) {
         };
       },
       <p class="note">Merge the zip into the card's Labels/ folder; don't replace the folder.</p>,
+      { ...zipFailed, heading: "The Labels/ zip wasn't saved." },
     );
   };
 
@@ -324,6 +397,11 @@ export function App({ services }: { services: Services }) {
           r.lost && `Stopped: ${r.lost}`,
         ].filter((x): x is string => !!x);
         return { heading: `Applied ${plural(r.applied, 'online label')}.`, lines, error: !!r.lost };
+      },
+      undefined,
+      {
+        heading: 'Fetching labels stopped.',
+        line: 'Labels applied before the error are kept; run it again to fetch the rest.',
       },
     );
   };
@@ -371,7 +449,7 @@ export function App({ services }: { services: Services }) {
         .join('; ');
       setStatus(`Shell changed for ${plural(updated.length, 'cart')}.${extra ? ` Skipped: ${extra}.` : ''}`);
     } catch (e) {
-      setError({ message: e instanceof Error ? e.message : String(e) });
+      setError({ message: `The shell change wasn't saved for every cart. ${describeError(e)}` });
     } finally {
       setBulkBusy(false);
     }
@@ -393,14 +471,20 @@ export function App({ services }: { services: Services }) {
   const resetAll = async () => {
     if (!libraryId) return;
     setConfirm(null);
-    const snap = await store.resetAll(libraryId);
-    setViews(snap.views);
-    setStatus('Every edit was removed.');
+    try {
+      const snap = await store.resetAll(libraryId);
+      setViews(snap.views);
+      setStatus('Every edit was removed.');
+    } catch (e) {
+      setError({ message: `The carts weren't reset. ${describeError(e)}` });
+    }
   };
 
   // ------------------------------------------------------------------ render
 
+  const reload: ErrorAction = { label: 'Reload the page', run: () => location.reload() };
   const onlineOk = artStatus.state === 'ready' || artStatus.state === 'untested';
+  const noRoms = noRomsText(skipped);
   const shaped = selectedViews.filter((v) => v.rom.system !== 'GBA').length;
   const locked = selectedViews.filter((v) => !v.shellEditable).length;
   const hidden = hiddenCount(selection, visibleIds);
@@ -444,8 +528,15 @@ export function App({ services }: { services: Services }) {
           <FolderInput onFiles={openFiles} inputRef={folderInput} />
         </header>
 
+        {storageError && <ErrorBanner message={storageError} action={reload} />}
+        {renderError && phase === 'library' && <ErrorBanner message={renderError} action={reload} />}
         {error && (
-          <ErrorBanner message={error.message} onRetry={error.retry} onDismiss={() => setError(null)} />
+          <ErrorBanner
+            message={error.message}
+            onRetry={error.retry}
+            action={error.action}
+            onDismiss={() => setError(null)}
+          />
         )}
 
         <main class="app-main">
@@ -471,7 +562,12 @@ export function App({ services }: { services: Services }) {
               />
               {views.length === 0 ? (
                 <section class="empty">
-                  <h2>No ROMs found in {libraryId}</h2>
+                  <h2>
+                    {noRoms.heading} in {libraryId}
+                  </h2>
+                  {noRoms.lines.map((l) => (
+                    <p key={l}>{l}</p>
+                  ))}
                   <p>
                     Choose the SD card's root (the folder with <code>Roms/</code> in it), or a folder holding{' '}
                     <code>GBA/</code>, <code>GB/</code> or <code>GBC/</code> folders of <code>.gba</code>,{' '}
@@ -510,7 +606,7 @@ export function App({ services }: { services: Services }) {
                   )}
                   {visible.length === 0 ? (
                     <section class="empty">
-                      <p>No carts match the filter.</p>
+                      <p>{noMatchText(filter)}</p>
                       <button
                         type="button"
                         onClick={() => setFilter({ ...DEFAULT_FILTER, sort: filter.sort })}

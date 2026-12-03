@@ -112,7 +112,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape');
 
       await page.getByRole('searchbox').fill('no such cart');
-      await expect(page.getByText('No carts match the filter.')).toBeVisible();
+      await expect(page.getByText('No carts match “no such cart”.')).toBeVisible();
       await audit(page, 'the empty filter result');
     });
 

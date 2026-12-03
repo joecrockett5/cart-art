@@ -65,7 +65,10 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
       </div>
       <figcaption>
         {error ? (
-          <span role="alert">Couldn't render the preview: {error}</span>
+          <span role="alert">
+            Couldn't render the preview: {error.replace(/\.$/, '')}. Change anything to try again, or reload
+            the page if it keeps failing.
+          </span>
         ) : (
           '1000 × 1000 PNG, transparent background'
         )}

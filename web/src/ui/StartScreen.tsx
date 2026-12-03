@@ -103,6 +103,13 @@ export function StartScreen(p: StartScreenProps) {
           (it can't be reopened later).
         </p>
       )}
+      {!p.canPickDirectory && (
+        <p class="hint">
+          This browser can't keep access to a folder, so you'll choose it again on each visit; your edits are
+          kept. The browser may ask whether to "upload" the files: that only lets this page read them, and
+          nothing is sent anywhere.
+        </p>
+      )}
       <div class="start-notes">
         <h3>What to choose</h3>
         <ul>

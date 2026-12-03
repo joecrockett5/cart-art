@@ -77,14 +77,22 @@ export function SkippedNotice({
   );
 }
 
+/** What the banner offers besides Copy details: "Retry", or a next step such as "Choose the folder…". */
+export interface ErrorAction {
+  label: string;
+  run: () => void;
+}
+
 export function ErrorBanner({
   message,
   onRetry,
+  action,
   onDismiss,
 }: {
   message: string;
   onRetry?: () => void;
-  onDismiss: () => void;
+  action?: ErrorAction;
+  onDismiss?: () => void;
 }) {
   return (
     <div class="notice error" role="alert">
@@ -92,6 +100,11 @@ export function ErrorBanner({
         <p>{message}</p>
       </div>
       <div class="row">
+        {action && (
+          <button type="button" class="primary" onClick={action.run}>
+            {action.label}
+          </button>
+        )}
         {onRetry && (
           <button type="button" onClick={onRetry}>
             Retry
@@ -104,9 +117,11 @@ export function ErrorBanner({
         >
           Copy details
         </button>
-        <button type="button" class="icon-button" aria-label="Dismiss the error" onClick={onDismiss}>
-          ×
-        </button>
+        {onDismiss && (
+          <button type="button" class="icon-button" aria-label="Dismiss the error" onClick={onDismiss}>
+            ×
+          </button>
+        )}
       </div>
     </div>
   );
