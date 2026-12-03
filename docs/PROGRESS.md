@@ -2,7 +2,8 @@
 
 A fresh session must be able to resume from this file alone. Read `docs/BRIEF.md` first.
 
-Branch: `claude/vigilant-carson-whiop5`. Remote `main` did not exist at the start; the first PR creates it.
+Branch: `claude/vigilant-carson-whiop5`. `main` was created by the maintainer at the bootstrap commit; PR #1
+merged everything into it.
 
 ## Phases
 
@@ -12,7 +13,7 @@ Branch: `claude/vigilant-carson-whiop5`. Remote `main` did not exist at the star
 | 1. Research | done | Five reports in `docs/research/`; `docs/ARCHITECTURE.md` and decisions written |
 | 2. Build (tracks A–D) | done | Each track's tests pass; contracts in `web/src/types.ts` honoured |
 | 3. Integrate and review | done | Tracks wired; two fresh reviewer passes, findings fixed |
-| 4. Polish and ship | in progress (PR next) | 1000-ROM perf, a11y, empty/error states, README screenshots; PR merged; Pages live |
+| 4. Polish and ship | done | 1000-ROM perf, a11y, empty/error states, README screenshots; PR merged; Pages live |
 
 ## State
 
@@ -88,10 +89,8 @@ Four tracks, each in its own worktree, merged by the lead:
   a full disk stops a label import and says so.
 - README with screenshots (synthetic card). Version 0.3.0. Checks on the merged tree: lint and typecheck clean,
   545 unit tests, 33 e2e tests, `cargo test --workspace` green (debug, ~2.5 min locally).
-- CI green on `2d7e35a` (run 47222413601, perf spec included). Creating `main` from the bootstrap commit
-  (`88f2c0f`) through the GitHub API was refused by the session's permission check, so no PR is open yet. Next,
-  once the maintainer creates `main` (or allows it): open the PR into `main`, merge when CI is green, enable Pages
-  (Source: GitHub Actions), confirm the deploy.
+- Shipped: PR joecrockett5/cart-art#1 merged into `main` (`ca639fd`) with CI green; the Pages deploy (run
+  47226005823) succeeded and <https://joecrockett5.github.io/cart-art/> loads with no console errors.
 - Watch on CI: the perf spec's 100 ms long-task limit (GC pauses).
 
 ## Open items for the maintainer (brief §10)
@@ -123,3 +122,4 @@ Four tracks, each in its own worktree, merged by the lead:
   label PNGs skipped, thumbnail failure state); e2e 10 tests green ×3, 514 unit tests; version 0.2.2. Phase 3
   done.
 - 2026-12-03: Phase 4 tracks X, S, P and A merged; goldens approved; README with screenshots; version 0.3.0.
+- 2026-12-03: PR #1 merged; Pages deployed. Phase 4 done. Remaining: the maintainer items above.
