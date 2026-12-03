@@ -78,7 +78,16 @@ default**. To turn them on you need a small proxy:
 Then use **Fetch online** in the editor or **Fetch missing labels** for a selection. A label you imported or uploaded
 is never replaced without asking. If the host can't be reached, the app says so and everything else keeps working.
 
-<!-- proxy:selfhost -->
+**Self-hosting the proxy, in short** (details in [`proxy/README.md`](proxy/README.md)):
+
+- **Cloudflare Workers:** set `ALLOWED_ORIGINS` in `proxy/wrangler.toml` to the site's origin (for example
+  `https://<you>.github.io`), then run `npx wrangler deploy` in `proxy/`.
+- **Any Node 22.18+ host:** `ALLOWED_ORIGINS=https://<you>.github.io node proxy/src/node.ts`, behind HTTPS. It keeps
+  an in-memory cache and listens on `127.0.0.1:8787` (`HOST` and `PORT` change that).
+- The proxy forwards nothing about you: no cookies, referrer, IP address or user agent. It and the art host only ever
+  see a CRC in a URL path.
+- To make your proxy the default for everyone using your build, build the site with `VITE_ART_HOST` set to its URL.
+  A saved Settings value takes precedence.
 
 **Before you host a public proxy:** the licence of the label images is unknown. A proxy that anyone can use
 redistributes them. Keep `ALLOWED_ORIGINS` to the sites you run.

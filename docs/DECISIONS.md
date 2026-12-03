@@ -98,6 +98,13 @@ Writing `Labels/` directly to the card through the File System Access API (`show
   approximating a Gaussian of σ = `0.02 × F`, coloured black, scaled by `shadowStrength / 100`, under the cart.
   `cart_shadow` in slot-mini is not this: it is the mask filled black (01 §2.10).
 - **Defaults:** fill 90%, padding 0, shadow on, strength 40.
+- **Edge fade (added 2026-12-03, Phase 4):** at fill 90 and padding 0 a portrait GB/GBC cart has 50 px above and
+  below it, but the shadow reaches 11 px (offset) + 52 px (blur) below the cart, so its tail was cut off at row 999.
+  Within `round(σ)` px of each canvas edge (18 px at F = 900) the shadow's alpha now ramps linearly to zero per axis,
+  in integer maths; the outermost pixels never hold shadow. The cart's size, position and pixels don't change, and
+  device-scale output (gate 1) never reaches `compose`. Rejected: shrinking F to leave room (breaks "longer side =
+  fill %", resizes the cart when the shadow is toggled, impossible at fill 100); a smaller σ or offset for portrait
+  carts (GB and GBA shadows would differ). At fill 100 the cart itself touches the edges, as the user chose.
 
 ## 2026-12-03 — D10. Online labels are off until a host is configured
 
