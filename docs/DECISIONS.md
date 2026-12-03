@@ -33,3 +33,111 @@ Dated, ADR-style. Newest last. The brief's §4 decisions are fixed and are not r
 
 Writing `Labels/` directly to the card through the File System Access API (`showDirectoryPicker` with
 `readwrite`) is a possible later addition (brief §9). Not built; the `Labels/` zip is the write-back path.
+
+## 2026-12-03 — D5. High-resolution shells: crisp vector masks + resampled painted art (provisional)
+
+- **Context:** Brief §5.6 assumes slot's SVGs are the masters of every device template. Research
+  (`docs/research/02-vector-masters.md` §0, §4.3) found, and the lead confirmed in
+  `reference/slot/crates/slot-ui/examples/raster_templates.rs:109-121` and `src/cart.rs:477-517`, that only the
+  silhouette masks (`gba_cart`, `gb_cart`, `gbc_cart`) and the socket come from SVG. The plastic shells, the interiors,
+  the boards and the chips are hand-painted rasters at device size (embossed lettering, grain), and no
+  higher-resolution master exists in any of the three reference repos.
+- **Options:** (A) the artist's source files — needs the maintainer to ask; (B) vector masks rasterised at 3× for a
+  crisp silhouette, multiplied by the painted art resampled to 3× with a pinned, deterministic Lanczos-3 in Rust;
+  (C) procedural shells (poor fidelity: mean |Δ| 11–15 levels, different lettering); (D) redraw as vectors (large).
+- **Decision:** **B, provisionally, as an explicit exception to §5.6's "no upscaling".** The silhouette is crisp vector
+  output; only the low-frequency plastic shading, lettering and grain inside it are resampled. Measured round-trip to
+  device size: RGB mean 0.4–0.6, p99 ≤ 4.1 levels. Templates are generated at build time by `crates/cart-templates`
+  (never committed). The renderer consumes a *template set* (masks + painted layers + label boxes at a scale k), so
+  a higher-resolution painted set from (A) or (D) replaces B without touching the composition.
+- **Scale:** k = 3 (GBA 1080×636, GB/GBC 936×1011): the smallest integer scale that puts every longer side ≥ 1000 px
+  and keeps slot-mini's integer constants exact.
+- **Open for the maintainer:** ask slot's artist for source files (A), or commission (D). Until then the lettering at
+  1000 px is softer than vector art would be.
+
+## 2026-12-03 — D6. Labels: the stored bytes are canonical; bakes use the exact well aspect
+
+- **Context:** the `Labels/` format has no crop metadata, the device cover-fits every label again, and the
+  references disagree on sizes: slot-mini's own labels are 1280×661 / 1024×901, slot's docs say 1024×914, Cart Studio
+  bakes 1280×659 / 1024×914 (05 §4.1). The device's label cache drops alpha (01, 03 §5.2).
+- **Decision:**
+  - A label that the user crops or uploads is baked to **1280×659 (GBA) / 1024×914 (GB/GBC)**, the exact well
+    aspect, so the device's own cover-fit is a no-op. The bake is opaque (alpha flattened onto black as
+    `Label::full` does), RGB, with no `eXIf` or `tEXt` chunk.
+  - Untouched imported labels and online labels keep their bytes (online labels are made by the ported
+    `Label::full`, so they are 1280×661 / 1024×901 like slot-mini's).
+  - The app renders exactly the bytes it stores and exports, so a re-import reproduces every cart.
+  - A label with alpha that is imported and untouched renders with its alpha, as `cart_face_with` does on first
+    paint; exported bakes are opaque so first paint and cached paint agree on the device.
+- **Why:** byte-exact round trip without re-encoding; no second crop on the device; matches Cart Studio.
+
+## 2026-12-03 — D7. Gate 2 metric and tolerance
+
+- **Metric:** for each gate-1 fixture, the k = 3 face (clear carts flattened) box-downscaled by 3 is compared with
+  the k = 1 face, over pixels where either alpha > 0, colours composited over mid-grey (128). Pass: mean CIEDE2000
+  < 2.0 and mean |Δα| < 2. Max per-channel difference and p99 are printed by the test and recorded in
+  `docs/PROGRESS.md` when they change. A second check runs the real 1000 px output path (fill 90%, no shadow),
+  crops the cart's bounding box and box-downscales it to device size. Its thresholds, set from the first
+  measurement (worst mean ΔE 0.901 on `label_tall_alpha`, worst mean |Δα| 0.535 on GBC rounded, about 1.7×
+  headroom): mean CIEDE2000 < 1.5 and mean |Δα| < 1.0 (`crates/cart-render/tests/scale.rs`).
+- **Starting evidence:** D5's resampled shells measure RGB mean 0.4–0.6 levels, p99 ≤ 4.1 (02 §4.3).
+
+## 2026-12-03 — D8. Text labels: layout at device scale, drawn at k
+
+- **Context:** `fit_box` shrinks in 1 px steps and rounds tracking to whole pixels, so fitting at k can choose
+  different line breaks from the device (01 §5.2).
+- **Decision:** choose size, lines and tracking at device scale, then draw the glyphs at `k × size` with
+  `k × tracking`. The text at 1000 px is the device's layout, scaled.
+
+## 2026-12-03 — D9. Composition and drop shadow (new; nothing in slot-mini to match)
+
+- **Fit:** fit size `F = round(fillPercent / 100 × (1000 − 2 × paddingPx))`. The cart's longer side becomes F by
+  one premultiplied box downscale from the k = 3 face (never an upscale: k = 3 gives 1080 and 1011 px). Centred:
+  `x = floor((1000 − w) / 2)`, the same for y. The shadow does not move the cart.
+- **Shadow:** the placed cart's alpha, offset down by `round(0.012 × F)` px, blurred by three integer box blurs
+  approximating a Gaussian of σ = `0.02 × F`, coloured black, scaled by `shadowStrength / 100`, under the cart.
+  `cart_shadow` in slot-mini is not this: it is the mask filled black (01 §2.10).
+- **Defaults:** fill 90%, padding 0, shadow on, strength 40.
+- **Edge fade (added 2026-12-03, Phase 4):** at fill 90 and padding 0 a portrait GB/GBC cart has 50 px above and
+  below it, but the shadow reaches 11 px (offset) + 52 px (blur) below the cart, so its tail was cut off at row 999.
+  Within `round(σ)` px of each canvas edge (18 px at F = 900) the shadow's alpha now ramps linearly to zero per axis,
+  in integer maths; the outermost pixels never hold shadow. The cart's size, position and colour don't change (at
+  fill 100 a translucent shell's composite alpha can drop by 1 where it lies over the faded shadow), and
+  device-scale output (gate 1) never reaches `compose`. Rejected: shrinking F to leave room (breaks "longer side =
+  fill %", resizes the cart when the shadow is toggled, impossible at fill 100); a smaller σ or offset for portrait
+  carts (GB and GBA shadows would differ). At fill 100 the cart itself touches the edges, as the user chose.
+  Known trade-off (golden reviewer, Phase 4): at high fill and high strength (e.g. a portrait cart at fill 95–97,
+  strength 100) the shadow is still at alpha 130–180 where the fade starts, so the last ~20 px read as a steeper
+  vignette rather than a natural tail. Nothing is clipped; at the defaults the falloff is smooth.
+
+## 2026-12-03 — D10. Online labels are off until a host is configured
+
+- **Context:** `art.slot-cfw.fyi` sends CORS headers only to `studio.slot-cfw.fyi` (04 §3), so a browser on our
+  origin cannot read it; the label images' licence is unknown (04 §6.8); slot-mini's first brief kept the service
+  off "until its author approves third-party use".
+- **Decision:** the art host setting defaults to the build-time `VITE_ART_HOST`, which is unset, so online labels
+  are off and the UI explains how to set a host. `proxy/` is documented for self-hosting. Fetches happen only on
+  explicit actions. The maintainer can set `VITE_ART_HOST` in `pages.yml` once a proxy is hosted.
+
+## 2026-12-03 — D11. Platform comes from the folder; plain folders use the extension
+
+- Onion (`Roms/<SYS>/`) and slot (`Games/<SYS>/`) layouts take the platform from the folder, as slot-mini does,
+  because it decides `Labels/<SYS>/`. A plain folder maps `.gba`/`.gb`/`.gbc` to GBA/GB/GBC. The CGB flag never
+  decides the platform, only the default shell (03 §1.3). `dmg` and `bin` are accepted inside platform folders, as
+  slot-mini lists them.
+
+## 2026-12-03 — D12. Thumbnails use the device templates
+
+- Grid thumbnails render at k = 1 with slot-mini's own 360/312 px templates: they are exactly what the device draws
+  (gate 1), and cheap. The editor preview shows the real 1000 px PNG.
+
+## 2026-12-03 — D13. Shell edits are shared by NFC stem
+
+- `cart_shell.txt` is keyed by stem alone, so carts with the same NFC stem on different systems share one shell
+  choice. Edits are stored per key, and the editor says when a choice applies to more than one cart.
+
+## 2026-12-03 — D14. `proxy/` has no `package.json`
+
+- The proxy's code is type-checked and tested with the web app (root `tsconfig`, Vitest). Deploying it needs
+  `wrangler`, which `proxy/README.md` runs through `npx wrangler …`. Adding it as a devDependency would put a large
+  tree in the lockfile that CI and the site never use, so there is none. Revisit if the proxy grows dependencies.

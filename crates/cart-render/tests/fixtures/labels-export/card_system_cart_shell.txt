@@ -1,0 +1,3 @@
+Golden Sun = auto 00ff00 solid
+Tetris (World) (Rev 1) = rounded 00ff00 clear
+Wario Land 3 = notched 0000ff glitter
