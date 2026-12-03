@@ -115,6 +115,9 @@ pub fn decode_image(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     if bytes.starts_with(&[0xFF, 0xD8]) {
         return decode_jpeg(bytes);
     }
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("not a PNG, JPEG or WebP image".into());
+    }
     let (rgba, w, h) = decode_png_bytes(bytes).ok_or_else(|| {
         png_error(bytes).map_or("not a PNG, JPEG or WebP image".into(), |e| {
             format!("not a readable PNG: {e}")
@@ -242,7 +245,13 @@ mod tests {
 
     #[test]
     fn garbage_is_refused_with_a_reason() {
-        assert!(decode_image(b"hello").is_err());
+        assert_eq!(
+            decode_image(b"hello").unwrap_err(),
+            "not a PNG, JPEG or WebP image"
+        );
+        assert!(decode_image(b"\x89PNG\r\n\x1a\n\0\0")
+            .unwrap_err()
+            .starts_with("not a readable PNG"));
         assert!(decode_image(&[0xFF, 0xD8, 0, 0]).is_err());
         assert!(decode_image(b"RIFF\0\0\0\0WEBP").is_err());
         let p = probe_label(&[0xFF, 0xD8, 0xFF]);
