@@ -63,6 +63,7 @@ export function App({ services }: { services: Services }) {
   const [libraryId, setLibraryId] = useState<string | null>(null);
   const [views, setViews] = useState<CartView[]>([]);
   const [skipped, setSkipped] = useState<SkippedFile[]>([]);
+  const [unpaired, setUnpaired] = useState<string[]>([]);
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
@@ -116,6 +117,7 @@ export function App({ services }: { services: Services }) {
             setLibraryId(e.library);
             setViews(snap.views);
             setSkipped(e.skipped);
+            setUnpaired(snap.library.unpairedLabels ?? []);
             setSelection(EMPTY_SELECTION);
             setFocusIndex(0);
             setPhase('library');
@@ -354,7 +356,10 @@ export function App({ services }: { services: Services }) {
     await store.saveSettings(s);
     setSettings(s);
     setStatus('Settings saved.');
-    if (hostChanged && s.artHost) void art.test(s.artHost).catch(() => undefined);
+    if (hostChanged) {
+      art.setHost(s.artHost);
+      if (s.artHost) void art.test(s.artHost).catch(() => undefined);
+    }
   };
 
   const resetAll = async () => {
@@ -428,7 +433,14 @@ export function App({ services }: { services: Services }) {
           {phase === 'ingesting' && <IngestView name={opening} progress={progress} />}
           {phase === 'library' && (
             <div class="library">
-              <SkippedNotice skipped={skipped} onDismiss={() => setSkipped([])} />
+              <SkippedNotice
+                skipped={skipped}
+                unpaired={unpaired}
+                onDismiss={() => {
+                  setSkipped([]);
+                  setUnpaired([]);
+                }}
+              />
               {views.length === 0 ? (
                 <section class="empty">
                   <h2>No ROMs found in {libraryId}</h2>

@@ -149,6 +149,19 @@ describe('status and settings', () => {
     expect(requests).toEqual([]);
   });
 
+  it('setHost switches the host and notifies subscribers, including back to off', () => {
+    const { deps } = makeDeps({ artHost: () => '' });
+    const art = createArt(deps);
+    const seen: string[] = [];
+    art.subscribe((s) => seen.push(s.state));
+    art.setHost('https://art.example.test/');
+    expect(art.status()).toMatchObject({ state: 'untested' });
+    art.setHost('');
+    expect(art.status()).toEqual({ state: 'off' });
+    expect(seen).toEqual(['untested', 'off']);
+    expect(requests).toEqual([]);
+  });
+
   it('is untested until the index is read, then ready with the number of CRCs', async () => {
     serveIndex({ '00000001': entry('GB', '00000001'), '00000002': entry('GB', '00000002') });
     const { deps } = makeDeps();

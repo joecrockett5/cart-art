@@ -22,6 +22,8 @@ export interface LibraryRecord {
   /** The user file was not valid UTF-8: shells are not imported and never written (03-file-formats §4.2). */
   userShellsUnreadable?: boolean;
   skipped: SkippedFile[];
+  /** `Labels/<SYS>/*.png` files that pair with no ROM (e.g. an NFD name beside an NFC ROM), sorted paths. */
+  unpairedLabels?: string[];
   /** `FileSystemDirectoryHandle` where FSA exists, so the folder can be reopened (brief §5.1). */
   handle?: unknown;
 }

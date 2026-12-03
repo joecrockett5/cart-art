@@ -30,6 +30,7 @@ export function view(r: RomInfo, label?: LabelState, shell?: ShellChoice): CartV
     shellSource: shell ? 'edited' : 'default',
     labelSource: label?.kind === 'art' ? (label.origin === 'online' ? 'online' : 'imported') : 'default',
     shellEditable: keyOk(r.stem),
+    hasImportedLabel: label?.kind === 'art' && label.origin === 'sd-import',
   };
 }
 

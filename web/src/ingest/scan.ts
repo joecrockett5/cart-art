@@ -60,7 +60,7 @@ const SKIPPED_DIRS = ['Imgs', 'Images', 'media'];
  * slot's `Games/GBAV/` (GBA Video) has no slot-mini equivalent. SkippedFile has no reason for "unsupported system"
  * yet, so it is reported as an unknown extension (contract change requested in the track B hand-back).
  */
-const GBAV_REASON: SkippedFile['reason'] = 'unknown-extension';
+const GBAV_REASON: SkippedFile['reason'] = 'unsupported-system';
 
 const byName = (a: { name: string }, b: { name: string }) => compareCodePoints(a.name, b.name);
 

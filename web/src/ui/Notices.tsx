@@ -10,6 +10,8 @@ const REASON: Record<SkippedFile['reason'], (n: number) => string> = {
     `${n} zipped ROM${n === 1 ? '' : 's'} ${n === 1 ? "isn't" : "aren't"} supported yet: unzip ${n === 1 ? 'it' : 'them'} to include ${n === 1 ? 'it' : 'them'}.`,
   'unknown-extension': (n) =>
     `${n} file${n === 1 ? '' : 's'} ${n === 1 ? "isn't a" : "aren't"} GB, GBC or GBA ROM${n === 1 ? '' : 's'}.`,
+  'unsupported-system': (n) =>
+    `${n} file${n === 1 ? ' is' : 's are'} for a system this app doesn't draw carts for (Game Boy Advance Video).`,
   duplicate: (n) =>
     `${n} ROM${n === 1 ? ' has' : 's have'} the same name as another in the same system folder; the first one is used.`,
   unreadable: (n) => `${n} file${n === 1 ? '' : 's'} couldn't be read.`,
@@ -18,31 +20,42 @@ const REASON: Record<SkippedFile['reason'], (n: number) => string> = {
 export function skippedSummary(skipped: readonly SkippedFile[]): string[] {
   const by = new Map<SkippedFile['reason'], number>();
   for (const s of skipped) by.set(s.reason, (by.get(s.reason) ?? 0) + 1);
-  return (['zipped', 'unknown-extension', 'duplicate', 'unreadable'] as const)
+  return (['zipped', 'unknown-extension', 'unsupported-system', 'duplicate', 'unreadable'] as const)
     .filter((r) => by.has(r))
     .map((r) => REASON[r](by.get(r)!));
 }
 
+export function unpairedSummary(n: number): string {
+  return `${n} label file${n === 1 ? '' : 's'} in Labels/ ${n === 1 ? 'matches' : 'match'} no ROM name, so the device won't show ${n === 1 ? 'it' : 'them'} either (check accents and spelling).`;
+}
+
 export function SkippedNotice({
   skipped,
+  unpaired = [],
   onDismiss,
 }: {
   skipped: readonly SkippedFile[];
+  /** `Labels/` files that pair with no ROM (LibraryRecord.unpairedLabels). */
+  unpaired?: readonly string[];
   onDismiss: () => void;
 }) {
-  if (skipped.length === 0) return null;
+  if (skipped.length === 0 && unpaired.length === 0) return null;
+  const files = [...skipped.map((s) => ({ path: s.path, why: s.reason.replaceAll('-', ' ') }))].concat(
+    unpaired.map((path) => ({ path, why: 'label with no ROM' })),
+  );
   return (
     <div class="notice" role="region" aria-label="Skipped files">
       <div class="notice-text">
         {skippedSummary(skipped).map((s) => (
           <p key={s}>{s}</p>
         ))}
+        {unpaired.length > 0 && <p>{unpairedSummary(unpaired.length)}</p>}
         <details>
-          <summary>Show the {skipped.length === 1 ? 'file' : `${skipped.length} files`}</summary>
+          <summary>Show the {files.length === 1 ? 'file' : `${files.length} files`}</summary>
           <ul class="file-list">
-            {skipped.map((s) => (
-              <li key={s.path}>
-                <code>{s.path}</code> <span class="muted">({s.reason.replace('-', ' ')})</span>
+            {files.map((f) => (
+              <li key={f.path}>
+                <code>{f.path}</code> <span class="muted">({f.why})</span>
               </li>
             ))}
           </ul>

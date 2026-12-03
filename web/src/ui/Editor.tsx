@@ -421,13 +421,13 @@ export function Editor(p: EditorProps) {
                 </button>
                 {hasLabelEdit && (
                   <button type="button" onClick={() => setLabel(undefined, 'Label reset.')} disabled={!!busy}>
-                    Reset to imported
+                    {view.hasImportedLabel ? 'Reset to imported' : 'Reset label'}
                   </button>
                 )}
               </div>
-              {hasLabelEdit && (
+              {hasLabelEdit && !view.hasImportedLabel && (
                 <p class="hint">
-                  Reset to imported goes back to the SD card's label, or the text label if the card has none.
+                  The card has no label file for this cart: Reset label goes back to the text label.
                 </p>
               )}
               {!onlineOk && (

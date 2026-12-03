@@ -63,10 +63,10 @@ export function deriveView(cart: CartRecord | RomInfo, parts: DeriveParts): Cart
 
   let label: LabelState | undefined = parts.labelEdit(rom.id);
   let labelSource: CartSource;
+  const blob = parts.imported(labelLookup(rom.system, rom.stem));
   if (label) {
     labelSource = labelSourceOf(label);
   } else {
-    const blob = parts.imported(labelLookup(rom.system, rom.stem));
     if (blob) {
       label = { kind: 'art', origin: 'sd-import', original: blob, art: blob };
       labelSource = 'imported';
@@ -75,7 +75,14 @@ export function deriveView(cart: CartRecord | RomInfo, parts: DeriveParts): Cart
     }
   }
 
-  const view: CartView = { rom, label, shellSource, labelSource, shellEditable: keyOk(rom.stem) };
+  const view: CartView = {
+    rom,
+    label,
+    shellSource,
+    labelSource,
+    shellEditable: keyOk(rom.stem),
+    hasImportedLabel: blob !== undefined,
+  };
   if (shell) view.shell = shell;
   return view;
 }

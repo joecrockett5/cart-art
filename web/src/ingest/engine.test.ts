@@ -165,6 +165,7 @@ describe('SD card import', () => {
     ]);
     expect(await db.count('blobs')).toBe(3);
     expect(engine.report.unpairedLabels).toEqual(['SD/Labels/GB/Nothing Here.png']);
+    expect(lib.unpairedLabels).toEqual(['SD/Labels/GB/Nothing Here.png']);
   });
 
   it('derives views: auto in the user file removes the system choice; labels pair case-insensitively', async () => {

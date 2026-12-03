@@ -31,6 +31,7 @@ function view(
     shellSource: o.shellSource ?? 'default',
     labelSource: o.labelSource ?? 'default',
     shellEditable: true,
+    hasImportedLabel: false,
   };
 }
 

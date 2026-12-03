@@ -70,7 +70,7 @@ describe('layout detection', () => {
     );
     expect(r.layout).toBe('slot');
     expect(ids(r)).toEqual(['GB/Tetris', 'GBA/Metroid']);
-    expect(r.skipped).toEqual([{ path: 'SLOT/Games/GBAV/Shrek.gba', reason: 'unknown-extension' }]);
+    expect(r.skipped).toEqual([{ path: 'SLOT/Games/GBAV/Shrek.gba', reason: 'unsupported-system' }]);
   });
 
   it('opening Roms/ itself is still Onion; opening Games/ (with GBAV) is slot', async () => {

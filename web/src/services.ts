@@ -113,7 +113,7 @@ export interface FetchedLabel {
 export interface FetchMissingReport {
   applied: number;
   missed: number;
-  /** Carts that already had an imported or uploaded label (never overwritten in bulk). */
+  /** Carts that already had an imported or uploaded label, or a deliberately cleared one (never changed in bulk). */
   skipped: number;
   /** Set when the run stopped because the host could not be reached. */
   lost?: string;
@@ -122,6 +122,8 @@ export interface FetchMissingReport {
 export interface ArtApi {
   status(): ArtStatus;
   subscribe(listener: (s: ArtStatus) => void): () => void;
+  /** The saved `Settings.artHost` changed (including to ''): use it from now on and notify subscribers. */
+  setHost(host: string): void;
   /** Fetch the index from `host` (the Settings "Test" button). */
   test(host: string): Promise<ArtStatus>;
   /** Fetch one cart's label without applying it (the UI previews it and asks before replacing a user label). */

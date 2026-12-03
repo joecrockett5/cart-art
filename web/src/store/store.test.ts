@@ -207,6 +207,8 @@ describe('persistence and reset', () => {
     const v = byId(snap.views);
     expect(v['GBC/Zelda']!.shellSource).toBe('imported');
     expect(v['GBA/Advance Wars']!.labelSource).toBe('imported');
+    expect(v['GBA/Advance Wars']!.hasImportedLabel).toBe(true);
+    expect(v['GB/Tetris']!.hasImportedLabel).toBe(false);
     expect((await store.load('Other')).views[0]!.shell).toEqual(blue);
   });
 });

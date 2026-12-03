@@ -157,6 +157,7 @@ export class FakeStore implements StoreApi {
       rom,
       shell,
       label,
+      hasImportedLabel: importedLabel !== undefined,
       shellSource: shellEdit ? 'edited' : imported ? 'imported' : 'default',
       labelSource: labelEdit
         ? labelEdit.kind === 'art' && labelEdit.origin === 'online' && !labelEdit.crop
@@ -413,6 +414,9 @@ class FakeArt implements ArtApi {
   subscribe(listener: (s: ArtStatus) => void) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+  setHost(host: string) {
+    this.set(host ? { state: 'untested', host } : { state: 'off' });
   }
   async test(host: string): Promise<ArtStatus> {
     if (!host) {

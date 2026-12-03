@@ -204,6 +204,7 @@ export class IngestEngine {
     };
 
     const record: LibraryRecord = { id: library, layout: found.layout, openedAt: Date.now(), skipped: [] };
+    if (this.report.unpairedLabels.length) record.unpairedLabels = this.report.unpairedLabels;
     if (found.userShells) {
       const text = await readText(found.userShells.file());
       if (text === null) record.userShellsUnreadable = true;

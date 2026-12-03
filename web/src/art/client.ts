@@ -106,12 +106,14 @@ export function createArt(deps: ArtDeps): ArtApi {
   const loading = new Map<string, Promise<Loaded | null>>();
   const listeners = new Set<(s: ArtStatus) => void>();
 
-  const current = () => normaliseArtHost(deps.artHost());
+  let hostOverride: string | undefined;
+  const hostSetting = () => hostOverride ?? deps.artHost();
+  const current = () => normaliseArtHost(hostSetting());
 
   function status(): ArtStatus {
     const host = current();
     if (host === '') return { state: 'off' };
-    if (host === null) return { state: 'unavailable', host: deps.artHost().trim(), message: INVALID_MESSAGE };
+    if (host === null) return { state: 'unavailable', host: hostSetting().trim(), message: INVALID_MESSAGE };
     return statuses.get(host) ?? { state: 'untested', host };
   }
 
@@ -253,6 +255,12 @@ export function createArt(deps: ArtDeps): ArtApi {
 
   return {
     status,
+
+    setHost(host) {
+      hostOverride = host;
+      const shown = status();
+      for (const l of listeners) l(shown);
+    },
 
     subscribe(listener) {
       listeners.add(listener);

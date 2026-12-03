@@ -47,7 +47,8 @@ export interface RomInfo {
 /** Files found by ingest that are not carts but are worth telling the user about. */
 export interface SkippedFile {
   path: string;
-  reason: 'zipped' | 'unknown-extension' | 'duplicate' | 'unreadable';
+  /** `unsupported-system`: a known system the device has but this app does not draw (slot's `Games/GBAV/`). */
+  reason: 'zipped' | 'unknown-extension' | 'unsupported-system' | 'duplicate' | 'unreadable';
 }
 
 /** Crop of a label source into the well's aspect. zoom 1 = cover; centre is normalised (0–1) in the source. */
@@ -94,6 +95,8 @@ export interface CartView {
   labelSource: CartSource;
   /** `keyOk(stem)`: false disables shell editing (it could never be written to `cart_shell.txt`). */
   shellEditable: boolean;
+  /** The SD card had a `Labels/<SYS>/` file for this cart ("Reset to imported" goes back to it). */
+  hasImportedLabel: boolean;
 }
 
 /** Global settings (brief §4.4), saved locally. */
