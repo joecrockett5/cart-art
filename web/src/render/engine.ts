@@ -61,9 +61,12 @@ export function createEngine(): RenderEngine {
 
 let loading: Promise<RenderEngine> | undefined;
 
-/** Fetch and instantiate the WASM renderer (once per realm), then return the engine. */
-export function loadEngine(): Promise<RenderEngine> {
-  loading ??= init().then(createEngine);
+/**
+ * Instantiate the WASM renderer (once per realm) and return the engine: from `module` when the page compiled it
+ * (render/wasm.ts), else by fetching and compiling it here, which is also the fallback if that instantiation fails.
+ */
+export function loadEngine(module?: WebAssembly.Module): Promise<RenderEngine> {
+  loading ??= (module ? init({ module_or_path: module }).catch(() => init()) : init()).then(createEngine);
   loading.catch(() => (loading = undefined));
   return loading;
 }

@@ -4,15 +4,19 @@
 //   2. the small one-off calls (`labelFromArt`, `probeLabel`, `headerFacts`, `decodePreview`), oldest first;
 //   3. `thumbnail`, newest first (the cards just scrolled into view).
 // Results come back as transferred buffers; request bytes are copied, so the caller's arrays stay usable.
+// The WASM is compiled once: the first Worker compiles it and sends the module back, and every other Worker gets
+// that module (wasm.ts). `warm()` starts the pool as soon as a library starts to open, so the Workers are ready by
+// the time the first cards ask for thumbnails.
 
 import type { RenderApi, RenderEngine } from './api';
-import type { Op, Req, Res } from './protocol';
+import { isWasmInit, type Op, type Req, type Res, type WasmInit } from './protocol';
+import { postWasm, shareModule } from './wasm';
 
 /** The part of `Worker` the client uses (a fake in tests). */
 export interface WorkerLike {
-  postMessage(message: Req): void;
+  postMessage(message: Req | WasmInit): void;
   terminate(): void;
-  onmessage: ((e: MessageEvent<Res>) => void) | null;
+  onmessage: ((e: MessageEvent<Res | WasmInit>) => void) | null;
   onerror: ((e: ErrorEvent) => void) | null;
 }
 
@@ -20,6 +24,11 @@ export interface RenderClientOptions {
   /** Workers in the pool; default `min(4, hardwareConcurrency − 1)`, at least 1. */
   size?: number;
   spawn?: () => WorkerLike;
+}
+
+export interface RenderClient extends RenderApi {
+  /** Compile the renderer and start every Worker now, ahead of the first request. */
+  warm(): void;
 }
 
 interface Job {
@@ -48,9 +57,12 @@ function spawnWorker(): WorkerLike {
   }) as unknown as WorkerLike;
 }
 
-export function createRenderClient(options: RenderClientOptions = {}): RenderApi {
+export function createRenderClient(options: RenderClientOptions = {}): RenderClient {
   const size = Math.max(1, Math.floor(options.size ?? defaultSize()));
   const spawn = options.spawn ?? spawnWorker;
+  // The renderer module: the first Worker compiles it, the others wait for it (or for none, and load their own).
+  let module: Promise<WebAssembly.Module | undefined> | undefined;
+  let compiled: (m: WebAssembly.Module | undefined) => void = () => {};
   const slots: Slot[] = [];
   const urgent: Job[] = [];
   const normal: Job[] = [];
@@ -73,7 +85,10 @@ export function createRenderClient(options: RenderClientOptions = {}): RenderApi
 
   function addSlot(): Slot {
     const slot: Slot = { worker: spawn() };
+    // The first Worker compiles the renderer; the ones after it are sent the module it compiled.
+    const compiles = !module;
     slot.worker.onmessage = (e) => {
+      if (isWasmInit(e.data)) return compiled(e.data.module);
       const res = e.data;
       const job = slot.job;
       if (!job || job.id !== res.id) return;
@@ -85,6 +100,7 @@ export function createRenderClient(options: RenderClientOptions = {}): RenderApi
       // The Worker itself failed (not a renderer error, which comes back as a message): drop it; the next job
       // starts a new one.
       e.preventDefault?.();
+      if (compiles) compiled(undefined);
       slot.worker.terminate();
       slots.splice(slots.indexOf(slot), 1);
       slot.job?.reject(new Error(`render worker failed: ${e.message || 'unknown error'}`));
@@ -92,6 +108,16 @@ export function createRenderClient(options: RenderClientOptions = {}): RenderApi
       pump();
     };
     slots.push(slot);
+    // Requests sent before the renderer is ready wait for it in the Worker.
+    if (compiles) {
+      module = new Promise((resolve) => (compiled = resolve));
+      shareModule(module);
+      slot.worker.postMessage({ type: 'wasm' });
+    } else {
+      void module!.then((m) => {
+        if (slots.includes(slot)) postWasm(slot.worker, m);
+      });
+    }
     return slot;
   }
 
@@ -119,6 +145,10 @@ export function createRenderClient(options: RenderClientOptions = {}): RenderApi
   }
 
   return {
+    warm() {
+      if (disposed) return;
+      while (slots.length < size) addSlot();
+    },
     thumbnail: (spec) => call('thumbnail', spec),
     png: (spec, settings) => call('png', spec, settings),
     bakeLabel: (source, system, crop) => call('bakeLabel', source, system, crop),
@@ -129,6 +159,7 @@ export function createRenderClient(options: RenderClientOptions = {}): RenderApi
     dispose() {
       if (disposed) return;
       disposed = true;
+      compiled(undefined); // nothing waits on a module that will never come
       const gone = new Error('the render client is disposed');
       for (const slot of slots) {
         slot.worker.terminate();

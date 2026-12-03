@@ -2,7 +2,7 @@
 // card's row) are in the DOM, so 1000+ carts scroll smoothly. ARIA grid with a roving tabindex; the keyboard rules
 // are in gridKeys.ts.
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { CartView } from '../types';
 import { CartCard } from './CartCard';
 import { gridKey } from './gridKeys';
@@ -45,9 +45,15 @@ export interface GridProps {
   initialSize?: { width: number; height: number };
 }
 
+const FALLBACK_SIZE = { width: 960, height: 600 };
+
 export function Grid(p: GridProps) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(p.initialSize ?? { width: 960, height: 600 });
+  // Unknown until the browser has laid the grid out (below); no cards are rendered until then.
+  const [measured, setSize] = useState<{ width: number; height: number } | null>(
+    p.initialSize ?? (typeof ResizeObserver === 'undefined' ? FALLBACK_SIZE : null),
+  );
+  const size = measured ?? FALLBACK_SIZE;
   const [scrollTop, setScrollTop] = useState(0);
   const wantFocus = useRef(false);
 
@@ -55,10 +61,18 @@ export function Grid(p: GridProps) {
     const el = scroller.current;
     if (!el) return;
     const measure = () => {
-      if (el.clientWidth > 0) setSize({ width: el.clientWidth, height: el.clientHeight });
+      const width = el.clientWidth;
+      const height = el.clientHeight;
+      if (width > 0) setSize((s) => (s && s.width === width && s.height === height ? s : { width, height }));
     };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') {
+      measure();
+      return;
+    }
+    // Measure in the observer only: its first call comes after the browser's own layout and before the first
+    // paint. Reading the size here instead forced a layout of the whole page inside the task that mounted the
+    // grid, and the cards rendered at a guessed width were thrown away and rendered again: together the
+    // longest main-thread task when a big library opened (docs/ARCHITECTURE.md §11).
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
@@ -69,13 +83,22 @@ export function Grid(p: GridProps) {
   const rows = Math.ceil(count / layout.columns);
   const focus = Math.min(Math.max(0, p.focusIndex), Math.max(0, count - 1));
 
-  const first = Math.max(0, Math.floor(scrollTop / layout.rowH) - OVERSCAN);
-  const last = Math.min(rows - 1, Math.ceil((scrollTop + size.height) / layout.rowH) + OVERSCAN);
+  // The first frame draws only the rows in view; the overscan rows follow once it has painted, so the frame that
+  // first shows a big library does less (docs/ARCHITECTURE.md §11).
+  const [overscan, setOverscan] = useState(0);
+  useEffect(() => {
+    if (measured) setOverscan(OVERSCAN);
+  }, [measured !== null]);
+
+  const first = Math.max(0, Math.floor(scrollTop / layout.rowH) - overscan);
+  const last = Math.min(rows - 1, Math.ceil((scrollTop + size.height) / layout.rowH) + overscan);
   const focusRow = Math.floor(focus / layout.columns);
 
   const rowIndexes: number[] = [];
-  for (let r = first; r <= last; r++) rowIndexes.push(r);
-  if (count > 0 && (focusRow < first || focusRow > last)) rowIndexes.push(focusRow);
+  if (measured) {
+    for (let r = first; r <= last; r++) rowIndexes.push(r);
+    if (count > 0 && (focusRow < first || focusRow > last)) rowIndexes.push(focusRow);
+  }
 
   const scrollToIndex = useCallback(
     (i: number) => {

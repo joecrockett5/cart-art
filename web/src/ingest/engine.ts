@@ -18,9 +18,13 @@ import type { SourceDir } from './source';
 export interface IngestOptions {
   /** Bytes per CRC read (default 1 MiB). */
   crcChunk?: number;
-  /** Flush CRC results to the DB and emit a `crc` event at least this often (ms, default 250)… */
+  /**
+   * Flush CRC results to the DB and emit a `crc` event at least this often (ms, default 500)… Each event costs the
+   * page a pass over every cart (the UI re-sorts), so on a big library they come a few times a second, not every
+   * 64 CRCs (docs/ARCHITECTURE.md §11).
+   */
   crcFlushMs?: number;
-  /** …or once this many results are waiting (default 64). */
+  /** …or once this many results are waiting (default 256). */
   crcFlushCount?: number;
   /** Header reads in flight (default 32). */
   headerConcurrency?: number;
@@ -82,8 +86,8 @@ export class IngestEngine {
   ) {
     this.opts = {
       crcChunk: opts.crcChunk ?? CRC_CHUNK,
-      crcFlushMs: opts.crcFlushMs ?? 250,
-      crcFlushCount: opts.crcFlushCount ?? 64,
+      crcFlushMs: opts.crcFlushMs ?? 500,
+      crcFlushCount: opts.crcFlushCount ?? 256,
       headerConcurrency: opts.headerConcurrency ?? 32,
     };
   }
