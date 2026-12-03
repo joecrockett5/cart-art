@@ -272,6 +272,16 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
 - **Bulk edit** for a selection: shape, colour and finish. Reset all with confirmation.
 - **Settings**: fill, padding, shadow on/off and strength, art host with a Test button.
 - Edits re-render the thumbnail at once and the preview after a short debounce.
+- **Errors and empty states** are worded in `web/src/ui/errors.ts`, by DOMException name (Workers post
+  `${name}: ${message}`). App-wide failures (IndexedDB unusable, the renderer didn't start) get one persistent
+  banner with a next step. A failed action gets a dismissible banner whose action can work ("Choose the folder…").
+  Long tasks report in their result dialog (a failed export aborts the sink and discards the partial file). One
+  status region announces each outcome once. Editor and Settings failures are inline `role="alert"`. An empty
+  library explains itself from the skipped list; an empty filter repeats the search and systems. A full disk
+  during label import stops the import and says so.
+- **Accessibility:** `e2e/a11y.spec.ts` runs axe-core (WCAG 2.2 A/AA and best practice) on every screen and dialog
+  in light and dark mode and fails on any violation. The layout reflows at 320 px, and a selected segment shows a ✓,
+  so colour is never the only signal.
 
 ## 11. Performance
 

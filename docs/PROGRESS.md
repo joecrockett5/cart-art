@@ -12,7 +12,7 @@ Branch: `claude/vigilant-carson-whiop5`. Remote `main` did not exist at the star
 | 1. Research | done | Five reports in `docs/research/`; `docs/ARCHITECTURE.md` and decisions written |
 | 2. Build (tracks A–D) | done | Each track's tests pass; contracts in `web/src/types.ts` honoured |
 | 3. Integrate and review | done | Tracks wired; two fresh reviewer passes, findings fixed |
-| 4. Polish and ship | not started | 1000-ROM perf, a11y, empty/error states, README screenshots; PR merged; Pages live |
+| 4. Polish and ship | in progress (PR next) | 1000-ROM perf, a11y, empty/error states, README screenshots; PR merged; Pages live |
 
 ## State
 
@@ -50,8 +50,7 @@ Phase 3:
   are queued so the Finish/Shape radios stay enabled); no online e2e (added `e2e/online.spec.ts`); the
   unavailable message doubled its prefix and blamed CORS only (now one sentence naming both). Version 0.2.1.
 - Reviewer 1 findings left for Phase 4: README (screenshots, proxy self-hosting); a ~140 ms main-thread task when
-  500 ROMs open; GB/GBC drop shadow clipped at the image's bottom edge at default settings (fixing it moves the
-  composition, so goldens change: own commit, reviewer approval).
+  500 ROMs open; GB/GBC drop shadow clipped at the image's bottom edge at default settings (all fixed in Phase 4).
 - Reviewer 2 (fresh, brief + code + running app) findings, fixed: bulk Shape/Finish `<select>`s applied an edit to
   the whole selection on every arrow key (now button groups; while an edit runs they're `aria-disabled` and
   ignore clicks, keeping focus); the Labels/ export dialog misdescribed which labels go in the zip; focus fell to
@@ -69,6 +68,29 @@ Phase 3:
 - Local e2e: Chromium names Unicode downloads "download" when `LANG` is unset; `playwright.config.ts` sets
   `C.UTF-8` for the browser.
 
+## Phase 4
+
+Four tracks, each in its own worktree, merged by the lead:
+
+- **X. Proxy:** `proxy/` sends `Vary: Origin`, normalises `ALLOWED_ORIGINS`, returns 504 when the upstream stalls;
+  a Node entry point (`proxy/src/node.ts`, in-memory cache) for non-Cloudflare hosts; `e2e/proxy.spec.ts` runs the
+  built site against the real proxy in front of a mocked art host. README and `proxy/README.md` cover self-hosting.
+- **S. Shadow:** the drop shadow fades to zero within `round(σ)` px of each image edge instead of being clipped
+  (D9 addendum). Six goldens regenerated in their own commit (`9e27def`); a fresh reviewer approved all six with
+  before/after images. The cart's position doesn't move.
+- **P. Performance:** WASM compiled once and the Module shared with the other Workers; no forced layout on open;
+  CRC batches of 256 or 500 ms; `e2e/perf.spec.ts` on 1000 synthetic ROMs (limits 8 s to grid, 15 s to
+  thumbnails, 100 ms per long task). Measured 0.65–1.4 s to the grid, 0.8–1.9 s to thumbnails, no long task in most
+  runs (ARCHITECTURE §11).
+- **A. Accessibility and states:** axe-core audit of every screen and dialog in light and dark
+  (`e2e/a11y.spec.ts`); error and empty states worded in `web/src/ui/errors.ts` (`e2e/states.spec.ts`); lead
+  follow-ups: the Edit button's accessible name contains its visible word, facts lookups retry after a failure,
+  a full disk stops a label import and says so.
+- README with screenshots (synthetic card). Version 0.3.0. Checks on the merged tree: lint and typecheck clean,
+  545 unit tests, 33 e2e tests, `cargo test --workspace` green (debug, ~2.5 min locally).
+- Next: push, CI green, create `main` from the bootstrap commit, open the PR into `main`, merge, confirm Pages.
+- Watch on CI: the perf spec's 100 ms long-task limit (GC pauses).
+
 ## Open items for the maintainer (brief §10)
 
 - **Shell art (D5):** high-resolution painted shells do not exist. Ask slot's artist for source files, or accept the
@@ -76,7 +98,12 @@ Phase 3:
 - **Art service (D10):** `art.slot-cfw.fyi` allows CORS only for `studio.slot-cfw.fyi`. Either host `proxy/` and
   set `VITE_ART_HOST`, or ask slot's maintainer to allow this site's origin (and expose `ETag`). The licence of the
   label images is unknown; a public proxy redistributes them.
-- **Repo and Pages URL:** `joecrockett5/cart-art`, Pages from `main`.
+- **Repo and Pages URL:** `joecrockett5/cart-art`, Pages from `main` at <https://joecrockett5.github.io/cart-art/>.
+  Pages must be enabled with **Source: GitHub Actions** in the repository settings.
+- **Shadow (optional):** at high fill and strength the edge fade makes the vignette steeper near the edges (the
+  reviewer's note on D9). Fine at the defaults.
+- **Incognito (unverified):** Chromium crashes reading OPFS handles off the record; a stored folder handle in an
+  Incognito window may hit the same bug. Not reproduced in the app.
 
 ## Log
 
@@ -92,3 +119,4 @@ Phase 3:
 - 2026-12-03: Reviewer 2's findings fixed (bulk shell buttons, Labels/ dialog text, focus after opening, corrupt
   label PNGs skipped, thumbnail failure state); e2e 10 tests green ×3, 514 unit tests; version 0.2.2. Phase 3
   done.
+- 2026-12-03: Phase 4 tracks X, S, P and A merged; goldens approved; README with screenshots; version 0.3.0.
