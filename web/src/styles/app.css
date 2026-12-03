@@ -12,6 +12,7 @@
   --accent-ink: #ffffff;
   --accent-soft: #dfe7fa;
   --danger: #b3261e;
+  --danger-ink: #ffffff;
   --warn-bg: #fff4d6;
   --warn-border: #e0c060;
   --error-bg: #fde8e6;
@@ -49,6 +50,7 @@
     --accent-ink: #0d1430;
     --accent-soft: #24304f;
     --danger: #ff8a80;
+    --danger-ink: #2a0b08;
     --warn-bg: #3a3218;
     --warn-border: #7a6528;
     --error-bg: #3d1f1d;
@@ -153,7 +155,7 @@ button.primary:hover:not(:disabled) {
 button.danger {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--danger-ink);
   font-weight: 600;
 }
 
@@ -691,6 +693,12 @@ progress {
   opacity: 0;
 }
 
+/* With no text node the word is drawn by CSS, so it doesn't join the cell's visible words (axe's
+   label-content-name-mismatch); CartCard renders the button empty once the lead applies that change. */
+.card-edit:empty::before {
+  content: 'Edit';
+}
+
 .card:hover .card-edit,
 .card:focus-within .card-edit,
 .card.selected .card-edit {
@@ -817,12 +825,16 @@ progress {
   padding: 0.9rem 1.1rem 0.3rem;
 }
 
+/* Long names and paths wrap rather than being cut off: at 320 px or 400% zoom an ellipsis hid most of them. */
 .dialog-head h2 {
   font-size: 1.15rem;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.dialog-head,
+.dialog-desc {
+  flex-shrink: 0;
 }
 
 .dialog-desc {
@@ -830,9 +842,7 @@ progress {
   padding: 0 1.1rem;
   color: var(--muted);
   font-size: 0.88em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .dialog-body {
@@ -1164,6 +1174,11 @@ progress {
   font-weight: 600;
 }
 
+/* The chosen segment is marked by more than its colour. Empty alt text keeps the mark out of the radio's name. */
+.segments label.on span::before {
+  content: '✓ ' / '';
+}
+
 .segments label:has(input:focus-visible) {
   outline: 3px solid var(--focus);
   outline-offset: -3px;
@@ -1237,6 +1252,18 @@ progress {
     overflow: visible;
   }
 
+  /* The dialog body scrolls here: reach over its bottom padding so content doesn't show below the actions. */
+  .editor-actions {
+    bottom: -1.1rem;
+    margin-bottom: -1.1rem;
+    padding-bottom: 1.2rem;
+  }
+
+  /* A control focused by Tab scrolls clear of the sticky actions instead of under them (WCAG 2.4.11). */
+  .dialog-editor .dialog-body {
+    scroll-padding-bottom: 4.5rem;
+  }
+
   .number-range {
     grid-template-columns: 1fr auto;
   }
@@ -1262,10 +1289,9 @@ progress {
     height: 75vh;
   }
 
-  .bulkbar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
+  /* Not sticky: wrapped onto many lines at this width, a stuck bar covered most of the grid and the focused cell. */
+  .bulk-choices {
+    flex-wrap: wrap;
   }
 
   .app-head {

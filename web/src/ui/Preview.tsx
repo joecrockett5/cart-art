@@ -59,14 +59,16 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
           />
         )}
         {busy && (
-          <span class="preview-busy" role="status">
-            Rendering…
-          </span>
+          // Not a live region: it would be read after every edit. The figure's aria-busy says the same.
+          <span class="preview-busy">Rendering…</span>
         )}
       </div>
       <figcaption>
         {error ? (
-          <span role="alert">Couldn't render the preview: {error}</span>
+          <span role="alert">
+            Couldn't render the preview: {error.replace(/\.$/, '')}. Change anything to try again, or reload
+            the page if it keeps failing.
+          </span>
         ) : (
           '1000 × 1000 PNG, transparent background'
         )}

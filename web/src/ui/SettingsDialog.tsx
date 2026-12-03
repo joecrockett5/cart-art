@@ -6,6 +6,7 @@ import type { Settings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import { Dialog } from './Dialog';
 import { artLine, normaliseHost } from './artText';
+import { describeError } from './errors';
 
 export interface SettingsDialogProps {
   settings: Settings;
@@ -66,6 +67,7 @@ export function SettingsDialog(p: SettingsDialogProps) {
   const [tested, setTested] = useState<ArtStatus | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const set = (patch: Partial<Settings>) => setDraft((d) => ({ ...d, ...patch }));
 
   const host = (): string | null => {
@@ -101,9 +103,12 @@ export function SettingsDialog(p: SettingsDialogProps) {
     const h = host();
     if (h === null) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await p.onSave({ ...draft, artHost: h });
       p.onClose();
+    } catch (err) {
+      setSaveError(`The settings weren't saved. ${describeError(err)}`);
     } finally {
       setSaving(false);
     }
@@ -202,6 +207,11 @@ export function SettingsDialog(p: SettingsDialogProps) {
             )}
           </div>
         </fieldset>
+        {saveError && (
+          <p class="field-error" role="alert">
+            {saveError}
+          </p>
+        )}
         <div class="dialog-actions">
           <button type="button" onClick={p.onClose}>
             Cancel

@@ -6,6 +6,7 @@ import type { CartView, Crop, LabelOrigin, Settings } from '../types';
 import { DEFAULT_CROP } from '../types';
 import { CropEditor } from './CropEditor';
 import { ConfirmDialog, Dialog } from './Dialog';
+import { describeError } from './errors';
 import { Preview } from './Preview';
 import { ColourField, FINISHES, Palette, Segmented, outlineOptions } from './ShellControls';
 import { useFacts, useUi } from './context';
@@ -141,7 +142,7 @@ export function Editor(p: EditorProps) {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
     } finally {
       setBusy(null);
     }

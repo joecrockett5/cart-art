@@ -185,6 +185,7 @@ export function CropEditor(p: CropEditorProps) {
             step={1}
             value={pct}
             disabled={!img}
+            aria-label="Zoom"
             aria-valuetext={`${pct}%`}
             onInput={(e) => {
               if (!img) return;
@@ -192,7 +193,8 @@ export function CropEditor(p: CropEditorProps) {
               setCrop((cur) => zoomAt(cur, z, 0.5, 0.5, img.w, img.h, aspect));
             }}
           />
-          <output>{pct}%</output>
+          {/* The slider's value text says the same; an <output> is a live region and would repeat it. */}
+          <output aria-hidden="true">{pct}%</output>
         </label>
         <button type="button" onClick={() => setCrop({ ...DEFAULT_CROP })} disabled={!img}>
           Reset crop
