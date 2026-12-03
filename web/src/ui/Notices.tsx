@@ -15,12 +15,16 @@ const REASON: Record<SkippedFile['reason'], (n: number) => string> = {
   duplicate: (n) =>
     `${n} ROM${n === 1 ? ' has' : 's have'} the same name as another in the same system folder; the first one is used.`,
   unreadable: (n) => `${n} file${n === 1 ? '' : 's'} couldn't be read.`,
+  'not-a-png': (n) =>
+    `${n} label file${n === 1 ? " isn't a PNG the device can show, so its cart uses" : "s aren't PNGs the device can show, so their carts use"} the text label.`,
 };
 
 export function skippedSummary(skipped: readonly SkippedFile[]): string[] {
   const by = new Map<SkippedFile['reason'], number>();
   for (const s of skipped) by.set(s.reason, (by.get(s.reason) ?? 0) + 1);
-  return (['zipped', 'unknown-extension', 'unsupported-system', 'duplicate', 'unreadable'] as const)
+  return (
+    ['zipped', 'unknown-extension', 'unsupported-system', 'duplicate', 'unreadable', 'not-a-png'] as const
+  )
     .filter((r) => by.has(r))
     .map((r) => REASON[r](by.get(r)!));
 }

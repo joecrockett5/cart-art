@@ -48,7 +48,7 @@ export interface RomInfo {
 export interface SkippedFile {
   path: string;
   /** `unsupported-system`: a known system the device has but this app does not draw (slot's `Games/GBAV/`). */
-  reason: 'zipped' | 'unknown-extension' | 'unsupported-system' | 'duplicate' | 'unreadable';
+  reason: 'zipped' | 'unknown-extension' | 'unsupported-system' | 'duplicate' | 'unreadable' | 'not-a-png';
 }
 
 /** Crop of a label source into the well's aspect. zoom 1 = cover; centre is normalised (0–1) in the source. */

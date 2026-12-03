@@ -8,6 +8,7 @@ import { makeGbaRom, makeGbRom } from '../test/roms';
 import type { CartArtDb } from '../store/schema';
 import { CRC_CHUNK, CrcQueue, crcOfFile } from './crc';
 import { IngestEngine, mapLimit } from './engine';
+import { testPng } from '../test/png';
 
 const hex = (b: Uint8Array) => crcHex(crc32(b));
 
@@ -27,7 +28,7 @@ async function setup(entries: Record<string, Entry>, root = 'SD') {
 const emerald = makeGbaRom({ title: 'POKEMON EMER', gameCode: 'BPEE', seed: 1 });
 const tetris = makeGbRom({ title: 'TETRIS', seed: 2 });
 const zelda = makeGbRom({ title: 'ZELDA', cgbFlag: 0x80, seed: 3 });
-const label = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, n, n, n]);
+const label = (n: number) => testPng(new Uint8Array([n, n, n]));
 
 describe('open', () => {
   it('emits layout, progress, ready (after the DB write), crc and done in order', async () => {
@@ -222,6 +223,25 @@ describe('SD card import', () => {
     const { views } = await createStore(db).load('SD');
     expect(views[0]!.label).toBeUndefined();
     expect(views[0]!.labelSource).toBe('default');
+  });
+
+  it('a label that is not a well-formed PNG is skipped, so its cart keeps the text label (as on the device)', async () => {
+    const broken = label(4).slice();
+    broken[broken.length - 20]! ^= 0xff; // inside the IDAT chunk: its CRC no longer matches
+    const { db } = await setup({
+      'Roms/GBA/Pokemon Emerald.gba': emerald,
+      'Roms/GB/Tetris.gb': tetris,
+      'Labels/GBA/Pokemon Emerald.png': broken,
+      'Labels/GB/Tetris.png': new TextEncoder().encode('not a png at all'),
+    });
+    const lib = (await db.get('libraries', 'SD'))!;
+    expect(lib.skipped).toEqual([
+      { path: 'SD/Labels/GB/Tetris.png', reason: 'not-a-png' },
+      { path: 'SD/Labels/GBA/Pokemon Emerald.png', reason: 'not-a-png' },
+    ]);
+    expect(await db.count('importedLabels')).toBe(0);
+    const { views } = await createStore(db).load('SD');
+    for (const v of views) expect(v.label, v.rom.id).toBeUndefined();
   });
 
   it('no Labels/ folder: no import, no shell text', async () => {

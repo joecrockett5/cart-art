@@ -8,10 +8,11 @@ import type { CartView, ShellChoice } from '../types';
 import { openCartArtDb } from './schema';
 import type { CartArtDb } from './schema';
 import { createStore } from './store';
+import { testPng } from '../test/png';
 
 const red: ShellChoice = { outline: 'rounded', colour: 'ff0000', finish: 'solid' };
 const blue: ShellChoice = { outline: 'notched', colour: '0000ff', finish: 'clear' };
-const labelBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+const labelBytes = testPng(new Uint8Array([1, 2, 3]));
 
 const SD: Record<string, Entry> = {
   'Roms/GBC/Zelda.gbc': makeGbRom({ cgbFlag: 0x80 }),

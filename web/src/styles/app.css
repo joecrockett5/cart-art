@@ -513,10 +513,19 @@ progress {
   align-items: center;
 }
 
-.bulk-shell label {
+.bulk-choices {
   display: flex;
-  gap: 0.35rem;
+  gap: 0.25rem;
   align-items: center;
+}
+
+.bulk-label {
+  margin-right: 0.15rem;
+}
+
+.bulkbar button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
 }
 
 .bulkbar .spacer {
@@ -626,6 +635,21 @@ progress {
 .thumb.loading {
   background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2));
   border-radius: 6px;
+}
+
+.thumb.failed canvas {
+  opacity: 0;
+}
+
+.thumb-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .card-meta {

@@ -142,13 +142,48 @@ describe('App', () => {
     const ruby = document.querySelector<HTMLButtonElement>('[aria-label="Pokémon Ruby, clear"]')!;
     await act(() => ruby.click());
     await until(
-      () => spy.mock.calls.length > 0 && !button('Colour…')?.closest('fieldset')?.disabled,
+      () => spy.mock.calls.length > 0 && !document.querySelector('.bulk-shell[aria-busy="true"]'),
       'setShells',
     );
     // #Unlicensed Test Cart (index 0) can't have a shell line, so two keys are written.
     const keys = spy.mock.calls.flatMap((c) => c[1]);
     expect(keys).toHaveLength(2);
     expect(spy.mock.calls[0]![2]).toEqual({ shell: { outline: 'auto', colour: 'c2332e', finish: 'clear' } });
+  });
+
+  it('focus goes to the grid once a folder opens', async () => {
+    await openLibrary();
+    await until(() => document.activeElement?.getAttribute('role') === 'gridcell', 'focus on the grid');
+    expect(document.activeElement).toBe(cell(0));
+  });
+
+  it('bulk shell buttons do nothing while an edit runs, and keep focus', async () => {
+    const services = await openLibrary();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = services.store.setShells.bind(services.store);
+    const spy = vi.spyOn(services.store, 'setShells').mockImplementation(async (...args) => {
+      await gate;
+      return real(...args);
+    });
+    cell(1).focus();
+    await key(cell(1), ' ');
+    await key(cell(1), 'ArrowRight', { shiftKey: true });
+    const glitter = button('Glitter')!;
+    glitter.focus();
+    await act(() => glitter.click());
+    await until(() => document.querySelector('.bulk-shell[aria-busy="true"]'), 'the busy state');
+    expect(glitter.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(glitter);
+    await act(() => button('Solid')!.click());
+    await act(() => button('Default shell')!.click());
+    release();
+    await until(() => !document.querySelector('.bulk-shell[aria-busy="true"]'), 'the edit to finish');
+    await tick(20);
+    // One edit per group of carts that end up alike: every write is the Glitter edit, none the ignored clicks.
+    expect(spy.mock.calls.length).toBeGreaterThan(0);
+    for (const c of spy.mock.calls) expect(c[2]).toMatchObject({ shell: { finish: 'glitter' } });
+    expect(document.activeElement).toBe(glitter);
   });
 
   it('bulk download runs as a task; Done returns focus to the Download button', async () => {

@@ -9,7 +9,8 @@ import { lookKey, specOf } from './labels';
 
 export type Thumb = ImageBitmap | ImageData;
 
-type Listener = (t: Thumb) => void;
+/** Called once: with the thumbnail, or with `null` if it couldn't be drawn (the card then stops loading). */
+type Listener = (t: Thumb | null) => void;
 
 interface Job {
   key: string;
@@ -40,7 +41,7 @@ export class ThumbnailCache {
     return t;
   }
 
-  /** Ask for a thumbnail; returns a cancel function. Calls `listener` once, when it is ready. */
+  /** Ask for a thumbnail; returns a cancel function. Calls `listener` once, when it is ready or has failed. */
   request(view: CartView, listener: Listener): () => void {
     const key = lookKey(view);
     const hit = this.get(view);
@@ -101,7 +102,9 @@ export class ThumbnailCache {
       }
       for (const l of job.listeners) l(thumb);
     } catch (e) {
+      // Not cached: a card that mounts again asks again.
       console.warn('thumbnail failed', job.view.rom.id, e);
+      for (const l of job.listeners) l(null);
     } finally {
       this.jobs.delete(job.key);
     }

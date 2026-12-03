@@ -161,8 +161,8 @@ test('exports a Labels/ zip with the shell edits', async ({ page }) => {
 
 test('works from the keyboard alone', async ({ page }) => {
   await openCard(page);
+  // Opening the folder hands focus to the grid's first card, not the page.
   const first = page.getByRole('gridcell').first();
-  await first.focus();
   await expect(first).toBeFocused();
 
   await page.keyboard.press('ArrowRight');

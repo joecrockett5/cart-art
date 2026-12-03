@@ -97,6 +97,9 @@ then B's; D imports them with the signatures as they are.
 - An SD card is detected by a `Labels/` folder at the root. Its `Labels/{GBA,GB,GBC}/*.png` (non-dotfiles) go to the
   `blobs` and `importedLabels` stores; `Labels/cart_shell.txt` and `App/slot-mini/data/cart_shell.txt` are kept as
   raw text in the library record. An undecodable user file disables shell import and export (03 §4.2).
+- A label file that isn't a well-formed PNG (signature, IHDR first and valid, every chunk's CRC, an IDAT, an IEND:
+  `web/src/format/png.ts`) is not imported and is listed as skipped, `not-a-png`. slot-mini's decoder rejects such
+  files and draws the text label, so importing them would show a label the device never shows.
 
 ### 4.2 Headers and CRC
 
@@ -276,7 +279,8 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
   synthetic ROMs). Thumbnails render lazily for visible cards, on several Workers. CRCs follow in the background
   and never block.
 - Memory: ROMs are never held whole; zips are streamed; thumbnails are kept as `ImageBitmap`s for visible cards
-  only, plus a small LRU.
+  only, plus a small LRU. A thumbnail that fails to render tells its card, which shows "No preview" instead of
+  loading forever; failures aren't cached, so the card tries again when it next mounts.
 
 ## 12. Testing
 

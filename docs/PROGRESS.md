@@ -11,7 +11,7 @@ Branch: `claude/vigilant-carson-whiop5`. Remote `main` did not exist at the star
 | 0. Bootstrap | done | Skeleton, submodules, §6 files; CI green on an empty build |
 | 1. Research | done | Five reports in `docs/research/`; `docs/ARCHITECTURE.md` and decisions written |
 | 2. Build (tracks A–D) | done | Each track's tests pass; contracts in `web/src/types.ts` honoured |
-| 3. Integrate and review | in progress | Tracks wired; two fresh reviewer passes, findings fixed |
+| 3. Integrate and review | done | Tracks wired; two fresh reviewer passes, findings fixed |
 | 4. Polish and ship | not started | 1000-ROM perf, a11y, empty/error states, README screenshots; PR merged; Pages live |
 
 ## State
@@ -52,7 +52,16 @@ Phase 3:
 - Reviewer 1 findings left for Phase 4: README (screenshots, proxy self-hosting); a ~140 ms main-thread task when
   500 ROMs open; GB/GBC drop shadow clipped at the image's bottom edge at default settings (fixing it moves the
   composition, so goldens change: own commit, reviewer approval).
-- Next: a second fresh reviewer, fix its findings, then Phase 4.
+- Reviewer 2 (fresh, brief + code + running app) findings, fixed: bulk Shape/Finish `<select>`s applied an edit to
+  the whole selection on every arrow key (now button groups; while an edit runs they're `aria-disabled` and
+  ignore clicks, keeping focus); the Labels/ export dialog misdescribed which labels go in the zip; focus fell to
+  `<body>` after a folder opened (now the grid's first card or the empty state's button); a corrupt label PNG
+  was imported and shown, though slot-mini rejects it and draws the text label (ingest now checks PNG structure
+  and CRCs, skip reason `not-a-png`); a thumbnail that failed to render spun forever (now "No preview").
+  Tests added for each. Version 0.2.2.
+- Reviewer 2 notes for Phase 4: the browser has not been run against the real `proxy/` in front of an art host
+  (only against a mocked host); CI runs `cargo test` in debug, so check its time.
+- Phase 3 done. Next: Phase 4.
 - Not done by C, optional (not in the brief): drag-and-drop for Replace; bulk label reset for a selection; P2
   items (undo, help).
 - Phase 4 notes: the 9.2 MB wasm is compiled once per Worker (up to 4 render + export); compile the module once
@@ -80,3 +89,6 @@ Phase 3:
   a synthetic SD card green (7 tests); docs updated; version 0.2.0. Next: reviewer passes.
 - 2026-12-03: Reviewer 1's findings fixed (round-trip and slot-mini acceptance tests, keyboard focus, online e2e,
   art message); e2e 10 tests green ×3, 498 unit tests; version 0.2.1. Next: reviewer 2.
+- 2026-12-03: Reviewer 2's findings fixed (bulk shell buttons, Labels/ dialog text, focus after opening, corrupt
+  label PNGs skipped, thumbnail failure state); e2e 10 tests green ×3, 514 unit tests; version 0.2.2. Phase 3
+  done.

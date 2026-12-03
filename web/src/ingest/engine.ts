@@ -3,6 +3,7 @@
 
 import { decodeShellFile } from '../format/cartShell';
 import { HEADER_BYTES, headerDisplay } from '../format/header';
+import { isWellFormedPng } from '../format/png';
 import { cartKey, compareCodePoints, importedLabelLookup, labelLookup } from '../format/stem';
 import type { IngestEvent } from '../services';
 import { putBlobBytes } from '../store/blobs';
@@ -179,6 +180,11 @@ export class IngestEngine {
     const blobs = await mapLimit(found.labels, 4, async (label) => {
       try {
         const bytes = new Uint8Array(await (await label.source.file()).arrayBuffer());
+        // A file slot-mini can't decode shows the text label on the device: don't call it an imported label.
+        if (!isWellFormedPng(bytes)) {
+          skipped.push({ path: label.path, reason: 'not-a-png' });
+          return undefined;
+        }
         return await putBlobBytes(db, bytes, 'image/png');
       } catch {
         skipped.push({ path: label.path, reason: 'unreadable' });

@@ -22,7 +22,7 @@ export interface CardProps {
 export function Thumbnail({ view, class: cls }: { view: CartView; class?: string }) {
   const { thumbs } = useUi();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [ready, setReady] = useState(false);
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const key = lookKey(view);
   useEffect(() => {
     const c = canvas.current;
@@ -30,17 +30,19 @@ export function Thumbnail({ view, class: cls }: { view: CartView; class?: string
     const hit = thumbs.get(view);
     if (hit) {
       drawThumb(c, hit);
-      setReady(true);
+      setState('ready');
       return;
     }
     // Keep the old picture until the new one arrives, so an edit doesn't flash.
     return thumbs.request(view, (t) => {
+      if (!t) return setState('failed');
       if (canvas.current) drawThumb(canvas.current, t);
-      setReady(true);
+      setState('ready');
     });
   }, [key]);
   return (
-    <div class={`thumb ${cls ?? ''} ${ready ? 'ready' : 'loading'}`}>
+    <div class={`thumb ${cls ?? ''} ${state}`}>
+      {state === 'failed' && <span class="thumb-failed">No preview</span>}
       <canvas
         ref={canvas}
         width={view.rom.system === 'GBA' ? 360 : 312}

@@ -2,8 +2,8 @@
 // labels, download the selection.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Finish, Outline } from '../types';
-import { ColourField, Palette } from './ShellControls';
+import type { Outline } from '../types';
+import { ColourField, FINISHES, Palette } from './ShellControls';
 import type { ShellAction } from './labels';
 
 export interface BulkBarProps {
@@ -21,6 +21,12 @@ export interface BulkBarProps {
   onClear: () => void;
 }
 
+const SHAPES: readonly { value: Outline; label: string; title?: string }[] = [
+  { value: 'auto', label: 'Auto', title: 'The shape from the header' },
+  { value: 'notched', label: 'Notched' },
+  { value: 'rounded', label: 'Rounded' },
+];
+
 export function BulkBar(p: BulkBarProps) {
   const [colourOpen, setColourOpen] = useState(false);
   const [custom, setCustom] = useState('2f5cc0');
@@ -37,6 +43,11 @@ export function BulkBar(p: BulkBarProps) {
     return () => document.removeEventListener('mousedown', onDown);
   }, [colourOpen]);
 
+  /** One edit at a time: while one runs the buttons are `aria-disabled` and do nothing. */
+  const act = (a: ShellAction) => {
+    if (!p.busy) p.onShell(a);
+  };
+
   const close = () => {
     setColourOpen(false);
     opener.current?.focus();
@@ -45,33 +56,34 @@ export function BulkBar(p: BulkBarProps) {
   return (
     <div class="bulkbar" role="region" aria-label="Edit the selected carts">
       <strong class="bulk-count">{p.count.toLocaleString('en')} selected</strong>
-      <fieldset class="bulk-shell" disabled={p.busy}>
-        <legend class="sr-only">Shell for the selected carts</legend>
-        <label>
-          Shape
-          <select
-            value=""
-            disabled={p.shaped === 0}
-            title={p.shaped === 0 ? 'GBA carts have one shape' : undefined}
-            onChange={(e) => {
-              const v = (e.currentTarget as HTMLSelectElement).value as Outline | '';
-              (e.currentTarget as HTMLSelectElement).value = '';
-              if (v) p.onShell({ type: 'outline', outline: v });
-            }}
-          >
-            <option value="">Choose…</option>
-            <option value="auto">Auto (from the header)</option>
-            <option value="notched">Notched</option>
-            <option value="rounded">Rounded</option>
-          </select>
-        </label>
+      {/* Not a disabled fieldset: disabling the focused control while an edit runs would drop focus to the page.
+          Buttons, not selects: a select applies on every arrow key, which would edit the whole selection. */}
+      <div class="bulk-shell" role="group" aria-label="Shell for the selected carts" aria-busy={p.busy}>
+        <div class="bulk-choices" role="group" aria-labelledby="bulk-shape-l">
+          <span id="bulk-shape-l" class="bulk-label">
+            Shape
+          </span>
+          {SHAPES.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              disabled={p.shaped === 0}
+              aria-disabled={p.busy || undefined}
+              title={p.shaped === 0 ? 'GBA carts have one shape' : o.title}
+              onClick={() => act({ type: 'outline', outline: o.value })}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
         <div class="popover-wrap">
           <button
             ref={opener}
             type="button"
             aria-expanded={colourOpen}
             aria-controls="bulk-colour"
-            onClick={() => setColourOpen((o) => !o)}
+            aria-disabled={p.busy || undefined}
+            onClick={() => !p.busy && setColourOpen((o) => !o)}
           >
             Colour…
           </button>
@@ -91,11 +103,11 @@ export function BulkBar(p: BulkBarProps) {
             >
               <Palette
                 onAutomatic={() => {
-                  p.onShell({ type: 'automatic' });
+                  act({ type: 'automatic' });
                   close();
                 }}
                 onPreset={(colour, finish) => {
-                  p.onShell({ type: 'preset', colour, finish });
+                  act({ type: 'preset', colour, finish });
                   close();
                 }}
               />
@@ -105,7 +117,7 @@ export function BulkBar(p: BulkBarProps) {
                   type="button"
                   class="primary"
                   onClick={() => {
-                    p.onShell({ type: 'colour', colour: custom });
+                    act({ type: 'colour', colour: custom });
                     close();
                   }}
                 >
@@ -115,26 +127,25 @@ export function BulkBar(p: BulkBarProps) {
             </div>
           )}
         </div>
-        <label>
-          Finish
-          <select
-            value=""
-            onChange={(e) => {
-              const v = (e.currentTarget as HTMLSelectElement).value as Finish | '';
-              (e.currentTarget as HTMLSelectElement).value = '';
-              if (v) p.onShell({ type: 'finish', finish: v });
-            }}
-          >
-            <option value="">Choose…</option>
-            <option value="solid">Solid</option>
-            <option value="clear">Clear</option>
-            <option value="glitter">Glitter</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => p.onShell({ type: 'default' })}>
+        <div class="bulk-choices" role="group" aria-labelledby="bulk-finish-l">
+          <span id="bulk-finish-l" class="bulk-label">
+            Finish
+          </span>
+          {FINISHES.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              aria-disabled={p.busy || undefined}
+              onClick={() => act({ type: 'finish', finish: o.value })}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-disabled={p.busy || undefined} onClick={() => act({ type: 'default' })}>
           Default shell
         </button>
-      </fieldset>
+      </div>
       {p.locked > 0 && (
         <span class="hint">
           {p.locked} can't have a shell line and {p.locked === 1 ? 'is' : 'are'} skipped for shells.

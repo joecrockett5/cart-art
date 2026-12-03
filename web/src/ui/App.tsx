@@ -85,6 +85,34 @@ export function App({ services }: { services: Services }) {
     return art.subscribe(setArtStatus);
   }, [services]);
 
+  // The start or progress screen that held focus is gone once the library shows: hand focus to the grid (or the
+  // empty state) instead of leaving it on the page. Only until anything else takes focus: a later fall to <body>
+  // (e.g. while a dialog hands focus back) is not ours to fix.
+  useEffect(() => {
+    if (phase !== 'library') return;
+    let tries = 0;
+    let frame = 0;
+    let moved = false;
+    const onFocus = () => {
+      moved = true;
+    };
+    document.addEventListener('focusin', onFocus);
+    const settle = () => {
+      const a = document.activeElement;
+      if (moved || (a && a !== document.body)) return;
+      const target = document.querySelector<HTMLElement>(
+        '.library [role="gridcell"][tabindex="0"], .library .empty button',
+      );
+      if (target) target.focus();
+      else if (++tries < 30) frame = requestAnimationFrame(settle);
+    };
+    settle();
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, [phase]);
+
   useEffect(() => {
     if (!status) return;
     const t = setTimeout(() => setStatus(''), 5000);
@@ -542,14 +570,14 @@ export function App({ services }: { services: Services }) {
       {confirm === 'labels' && (
         <Dialog title="Export the Labels/ folder" onClose={() => setConfirm(null)} class="dialog-small">
           <p>
-            A zip of <code>Labels/</code> in slot's format: your labels as <code>Labels/GBA</code>,{' '}
-            <code>GB</code> and <code>GBC</code> PNGs, and <code>Labels/cart_shell.txt</code> with your
-            shells.
+            A zip of <code>Labels/</code> in slot's format: every image label (the SD card's, yours and online
+            ones) as <code>Labels/GBA</code>, <code>GB</code> and <code>GBC</code> PNGs, and{' '}
+            <code>Labels/cart_shell.txt</code> with the card's shell lines and your edits.
           </p>
           <p class="note">
             <strong>Merge, don't replace.</strong> Unzip it and copy its contents into the card's{' '}
-            <code>Labels/</code> folder, keeping the files already there. Labels you didn't change aren't in
-            the zip.
+            <code>Labels/</code> folder, keeping the files already there. Carts with a text label or no label
+            have no file in the zip.
           </p>
           <div class="dialog-actions">
             <button type="button" onClick={() => setConfirm(null)}>

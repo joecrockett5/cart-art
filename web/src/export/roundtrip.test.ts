@@ -17,6 +17,7 @@ import type { CartArtDb } from '../store/schema';
 import { createStore } from '../store/store';
 import { freshDb, tree } from '../test/fs';
 import type { Entry } from '../test/fs';
+import { testPng, testPngPayload } from '../test/png';
 import { makeGbaRom, makeGbRom } from '../test/roms';
 import type { CartView, Crop, LabelState, ShellChoice } from '../types';
 import { LABELS_ZIP_NAME, createExporter, dbImportedLabels, dbShellEdits } from './client';
@@ -31,10 +32,12 @@ const UPDATE = process.env.UPDATE_FIXTURES === '1';
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = (b: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(b);
 /** PNG-ish payloads that name what they stand for. The importer and exporter never decode labels. */
-const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const png = (name: string) => new Uint8Array([...SIGNATURE, ...enc(name)]);
+const png = (name: string) => testPng(name);
 /** Every byte of a label, readably: its signature bytes, then its name. */
-const named = (b: Uint8Array) => `${Array.from(b.subarray(0, 8)).join(',')} ${dec(b.subarray(8))}`;
+const named = (b: Uint8Array) => {
+  const payload = testPngPayload(b);
+  return payload ? `test PNG ${dec(payload)}` : `${b.length} bytes, not a test PNG`;
+};
 
 // ---- the card
 
