@@ -33,3 +33,24 @@ Dated, ADR-style. Newest last. The brief's §4 decisions are fixed and are not r
 
 Writing `Labels/` directly to the card through the File System Access API (`showDirectoryPicker` with
 `readwrite`) is a possible later addition (brief §9). Not built; the `Labels/` zip is the write-back path.
+
+## 2026-12-03 — D5. High-resolution shells: crisp vector masks + resampled painted art (provisional)
+
+- **Context:** Brief §5.6 assumes slot's SVGs are the masters of every device template. Research
+  (`docs/research/02-vector-masters.md` §0, §4.3) found, and the lead confirmed in
+  `reference/slot/crates/slot-ui/examples/raster_templates.rs:109-121` and `src/cart.rs:477-517`, that only the
+  silhouette masks (`gba_cart`, `gb_cart`, `gbc_cart`) and the socket come from SVG. The plastic shells, the interiors,
+  the boards and the chips are hand-painted rasters at device size (embossed lettering, grain), and no
+  higher-resolution master exists in any of the three reference repos.
+- **Options:** (A) the artist's source files — needs the maintainer to ask; (B) vector masks rasterised at 3× for a
+  crisp silhouette, multiplied by the painted art resampled to 3× with a pinned, deterministic Lanczos-3 in Rust;
+  (C) procedural shells (poor fidelity: mean |Δ| 11–15 levels, different lettering); (D) redraw as vectors (large).
+- **Decision:** **B, provisionally, as an explicit exception to §5.6's "no upscaling".** The silhouette is crisp vector
+  output; only the low-frequency plastic shading, lettering and grain inside it are resampled. Measured round-trip to
+  device size: RGB mean 0.4–0.6, p99 ≤ 4.1 levels. Templates are generated at build time by `crates/cart-templates`
+  (never committed). The renderer consumes a *template set* (masks + painted layers + label boxes at a scale k), so
+  a higher-resolution painted set from (A) or (D) replaces B without touching the composition.
+- **Scale:** k = 3 (GBA 1080×636, GB/GBC 936×1011): the smallest integer scale that puts every longer side ≥ 1000 px
+  and keeps slot-mini's integer constants exact.
+- **Open for the maintainer:** ask slot's artist for source files (A), or commission (D). Until then the lettering at
+  1000 px is softer than vector art would be.
