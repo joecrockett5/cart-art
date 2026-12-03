@@ -244,6 +244,25 @@ describe('SD card import', () => {
     for (const v of views) expect(v.label, v.rom.id).toBeUndefined();
   });
 
+  it('a full disk stops the label import and says so, instead of calling the label unreadable', async () => {
+    const db = await freshDb();
+    const transaction = db.transaction.bind(db);
+    db.transaction = ((names: unknown, mode?: IDBTransactionMode) => {
+      if (names === 'blobs' && mode === 'readwrite')
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      return transaction(names as 'blobs', mode);
+    }) as typeof db.transaction;
+    const engine = new IngestEngine(() => Promise.resolve(db), { crcFlushMs: 5 });
+    const rec = recorder();
+    const opened = engine.open(
+      tree('SD', { 'Roms/GB/Tetris.gb': tetris, 'Labels/GB/Tetris.png': label(5) }),
+      rec.emit,
+    );
+    await expect(opened).rejects.toMatchObject({ name: 'QuotaExceededError' });
+    const error = rec.events.find((e) => e.type === 'error');
+    expect(error).toEqual({ type: 'error', message: 'QuotaExceededError: The quota has been exceeded.' });
+  });
+
   it('no Labels/ folder: no import, no shell text', async () => {
     const { db, engine } = await setup({
       'Roms/GBA/A.gba': emerald,

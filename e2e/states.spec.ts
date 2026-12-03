@@ -251,9 +251,6 @@ test('a full disk when saving a label says so in the editor', async ({ page }) =
 });
 
 test('a full disk while importing SD labels says so', async ({ page }) => {
-  // Waits on two changes outside web/src/ui (see the a11y/error-state hand-back): the ingest engine marks a label
-  // whose blob can't be stored as "unreadable" instead of stopping, and the ingest Worker drops the error's name.
-  test.fail();
   await page.context().route(/\/assets\/worker-[\w-]+\.js$/, async (route) => {
     const response = await route.fetch();
     const body = await response.text();
@@ -263,8 +260,7 @@ test('a full disk while importing SD labels says so', async ({ page }) => {
     await route.fulfill({ response, body: patched });
   });
   await open(page, makeSdCard());
-  // Today the folder opens and both SD labels are listed as "unreadable".
-  await expect(page.getByRole('gridcell').or(alert(page)).first()).toBeVisible({ timeout: 30_000 });
+  await expect(alert(page)).toContainText("There's no room left to save this", { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Open ROMs folder' })).toBeVisible();
   await shot(page, 'quota-import');
-  await expect(alert(page)).toContainText("There's no room left to save this", { timeout: 2_000 });
 });

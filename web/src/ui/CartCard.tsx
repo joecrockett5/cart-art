@@ -85,20 +85,24 @@ function CartCardImpl(p: CardProps) {
               p.onPointer(p.index, e, true);
             }}
           />
-        </label>
+        </label>{' '}
         <span class="card-stem" title={view.rom.stem}>
           {view.rom.stem}
         </span>
-      </div>
+      </div>{' '}
+      {/* Spaces between the pieces, so the cell's visible text contains its name (label-content-name-mismatch). */}
       <div class="card-badges">
-        <span class={`badge sys sys-${view.rom.system}`}>{view.rom.system}</span>
-        <span class={`badge src src-${source}`}>{SOURCE_TEXT[source]}</span>
+        <span class={`badge sys sys-${view.rom.system}`}>{view.rom.system}</span>{' '}
+        <span class={`badge src src-${source}`}>{SOURCE_TEXT[source]}</span>{' '}
         {view.rom.headerWarning && (
-          <span class="badge warn" title={view.rom.headerWarning}>
-            <span aria-hidden="true">!</span>
-            <span class="sr-only">{view.rom.headerWarning}</span>
-          </span>
+          <>
+            <span class="badge warn" title={view.rom.headerWarning}>
+              <span aria-hidden="true">!</span>
+              <span class="sr-only">{view.rom.headerWarning}</span>
+            </span>{' '}
+          </>
         )}
+        {/* The visible word comes from `.card-edit:empty::before`, outside the cell's accessible text. */}
         <button
           type="button"
           class="card-edit"
@@ -108,9 +112,7 @@ function CartCardImpl(p: CardProps) {
             e.stopPropagation();
             p.onOpen(p.index);
           }}
-        >
-          Edit
-        </button>
+        />
       </div>
     </div>
   );

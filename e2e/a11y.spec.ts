@@ -9,37 +9,17 @@ import { installCard, makeSdCard } from './sdcard';
 const CART_COUNT = 7;
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa', 'best-practice'];
 
-/**
- * Known and waiting on a fix in a file this suite's owner doesn't own: CartCard renders its text pieces with no
- * whitespace between them and a visible "Edit", so each cell's visible text ("Alpha Quest (Synthetic)GBAImportedEdit")
- * doesn't contain its name. `the CartCard fix clears label-content-name-mismatch` below proves the fix; once
- * CartCard has it, delete this and that test.
- */
-const KNOWN_CARD_NAME_MISMATCH = true;
-const isKnown = (rule: string, html: string[]) =>
-  KNOWN_CARD_NAME_MISMATCH &&
-  rule === 'label-content-name-mismatch' &&
-  html.every((h) => /^<div [^>]*role="gridcell"/.test(h));
-
 /** Runs axe on the page (or the part matching `include`) and fails with a readable list of violations. */
 async function audit(page: Page, screen: string, include?: string): Promise<void> {
   let builder = new AxeBuilder({ page }).withTags(TAGS);
   if (include) builder = builder.include(include);
   const { violations } = await builder.analyze();
-  const found = violations
-    .filter(
-      (v) =>
-        !isKnown(
-          v.id,
-          v.nodes.map((n) => n.html),
-        ),
-    )
-    .map((v) => ({
-      rule: v.id,
-      impact: v.impact,
-      help: v.help,
-      nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary?.split('\n').slice(1).join(' ')}`),
-    }));
+  const found = violations.map((v) => ({
+    rule: v.id,
+    impact: v.impact,
+    help: v.help,
+    nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary?.split('\n').slice(1).join(' ')}`),
+  }));
   expect.soft(found, `axe violations on ${screen}`).toEqual([]);
 }
 
@@ -161,24 +141,3 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   });
 }
-
-test('the CartCard fix clears label-content-name-mismatch', async ({ page }) => {
-  await openCard(page);
-  await page.locator('[role="gridcell"][data-index="0"]').click();
-  const before = await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze();
-  expect(before.violations.flatMap((v) => v.nodes)).not.toHaveLength(0);
-  // What the proposed CartCard change renders: a space between the text pieces, and an empty Edit button (its
-  // word comes from `.card-edit:empty::before`).
-  await page.evaluate(() => {
-    for (const cell of document.querySelectorAll('[role="gridcell"]')) {
-      for (const el of cell.querySelectorAll('.card-check, .card-meta, .card-badges > *')) {
-        el.after(document.createTextNode(' '));
-      }
-      const edit = cell.querySelector('.card-edit');
-      if (edit) edit.textContent = '';
-    }
-  });
-  await expect(page.locator('.card-edit').first()).toHaveCSS('opacity', '1');
-  const after = await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze();
-  expect(after.violations).toEqual([]);
-});

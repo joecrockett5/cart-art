@@ -3,7 +3,7 @@
 
 import { openCartArtDb } from '../store/schema';
 import type { CartArtDb } from '../store/schema';
-import { IngestEngine } from './engine';
+import { errorMessage, IngestEngine } from './engine';
 import type { FromWorker, ToWorker } from './protocol';
 import { dirFromFiles, dirFromHandle } from './source';
 
@@ -12,7 +12,7 @@ const engine = new IngestEngine(() => (dbp ??= openCartArtDb()));
 
 const post = (m: FromWorker) => self.postMessage(m);
 const fail = (reqId: number, e: unknown) =>
-  post({ type: 'result', reqId, ok: false, error: e instanceof Error ? e.message : String(e) });
+  post({ type: 'result', reqId, ok: false, error: errorMessage(e) });
 
 self.onmessage = (ev: MessageEvent<ToWorker>) => {
   const m = ev.data;

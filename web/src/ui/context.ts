@@ -23,11 +23,18 @@ export class FactsCache {
     if (hit) return Promise.resolve(hit);
     let p = this.pending.get(id);
     if (!p) {
-      p = this.services.render.headerFacts(view.rom.system, view.rom.header).then((f) => {
-        this.done.set(id, f);
-        this.pending.delete(id);
-        return f;
-      });
+      p = this.services.render.headerFacts(view.rom.system, view.rom.header).then(
+        (f) => {
+          this.done.set(id, f);
+          this.pending.delete(id);
+          return f;
+        },
+        (e: unknown) => {
+          // Don't keep a failure: a renderer that comes back (it reloads its engine on the next job) gets asked again.
+          this.pending.delete(id);
+          throw e;
+        },
+      );
       this.pending.set(id, p);
     }
     return p;

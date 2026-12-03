@@ -15,6 +15,12 @@ import { scan } from './scan';
 import type { RomCandidate, ScanResult } from './scan';
 import type { SourceDir } from './source';
 
+/** The error's text, keeping a DOMException's name (e.g. QuotaExceededError) so the UI can say what it means. */
+export function errorMessage(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  return e.name && e.name !== 'Error' && !e.message.includes(e.name) ? `${e.name}: ${e.message}` : e.message;
+}
+
 export interface IngestOptions {
   /** Bytes per CRC read (default 1 MiB). */
   crcChunk?: number;
@@ -104,7 +110,7 @@ export class IngestEngine {
       emit({ type: 'progress', phase: 'list', done: found.roms.length, total: found.roms.length });
       return await this.ingest(found, emit, handle);
     } catch (e) {
-      emit({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+      emit({ type: 'error', message: errorMessage(e) });
       throw e;
     }
   }
@@ -190,7 +196,9 @@ export class IngestEngine {
           return undefined;
         }
         return await putBlobBytes(db, bytes, 'image/png');
-      } catch {
+      } catch (e) {
+        // A full disk isn't this label's fault: stop, so the user hears "storage is full", not "couldn't be read".
+        if ((e as { name?: unknown } | null)?.name === 'QuotaExceededError') throw e;
         skipped.push({ path: label.path, reason: 'unreadable' });
         return undefined;
       } finally {
@@ -302,7 +310,7 @@ export class IngestEngine {
       await this.flush(s);
       s.emit({ type: 'done' });
     } catch (e) {
-      s.emit({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+      s.emit({ type: 'error', message: errorMessage(e) });
     }
   }
 
