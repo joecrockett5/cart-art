@@ -8,6 +8,8 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
+use cart_render::canvas::Sprite;
+use cart_render::compose::{self, Compose};
 use cart_render::templates;
 use common::fixtures;
 use common::metrics::{self, Score};
@@ -83,6 +85,88 @@ fn hires_faces_box_down_to_the_device_faces() {
         "gate 2: {} rows over tolerance (pairs in {}):\n{}",
         failures.len(),
         diff_dir().display(),
+        failures.join("\n")
+    );
+}
+
+/// D7's second check: the real 1000 px path (fill 90%, no shadow), the face's fitted rectangle cropped and
+/// box-downscaled to device size, against the device face. Thresholds are set from the first measurement (D7):
+/// worst row mean ΔE 0.901 (label_tall_alpha), worst mean |Δα| 0.535 (GBC rounded), about 1.7× headroom.
+const PATH_MAX_MEAN_DE: f64 = 1.5;
+const PATH_MAX_MEAN_DA: f64 = 1.0;
+
+#[test]
+fn the_1000px_output_boxes_down_to_the_device_faces() {
+    let settings = Compose {
+        shadow: false,
+        ..Compose::default()
+    };
+    let mut failures = Vec::new();
+    let mut worst = Score::default();
+    println!(
+        "{:<28} {:>7} {:>7} {:>7} {:>7} {:>6} {:>5}",
+        "fixture (1000 px)", "pixels", "meanΔE", "maxΔE", "mean|Δα|", "maxch", "p99"
+    );
+    for f in fixtures::all() {
+        let built = f.build();
+        let spec = f.spec(&built);
+        let lo = spec.flat(templates::device());
+        let out = cart_render::render_rgba(&spec, settings);
+        let size = compose::SIZE;
+        // The face's own rectangle, fitted and centred. The alpha bounding box lies inside it (the GB templates
+        // have clear margins), so the rectangle, not the bounding box, maps onto the device face.
+        let (w, h) = compose::fitted(lo.w * 3, lo.h * 3, settings.fit());
+        let (x0, y0) = ((size - w) / 2, (size - h) / 2);
+        let alpha_at = |x: u32, y: u32| out[((y * size + x) * 4 + 3) as usize];
+        let (mut bx0, mut by0, mut bx1, mut by1) = (size, size, 0, 0);
+        for y in 0..size {
+            for x in 0..size {
+                if alpha_at(x, y) > 0 {
+                    (bx0, by0, bx1, by1) = (bx0.min(x), by0.min(y), bx1.max(x + 1), by1.max(y + 1));
+                }
+            }
+        }
+        assert!(
+            bx0 >= x0 && by0 >= y0 && bx1 <= x0 + w && by1 <= y0 + h,
+            "{}: bounding box {:?} outside the face at {:?}",
+            f.name,
+            (bx0, by0, bx1, by1),
+            (x0, y0, x0 + w, y0 + h)
+        );
+        let crop: Vec<u8> = (y0..y0 + h)
+            .flat_map(|y| {
+                out[((y * size + x0) * 4) as usize..((y * size + x0 + w) * 4) as usize].to_vec()
+            })
+            .collect();
+        let down = Sprite::from_rgba(w, h, &crop).resized(lo.w, lo.h);
+        let down: Vec<[f64; 4]> = down
+            .px
+            .iter()
+            .map(|&p| {
+                [p >> 16 & 0xFF, p >> 8 & 0xFF, p & 0xFF, p >> 24].map(|v| f64::from(v) / 255.0)
+            })
+            .collect();
+        let s = metrics::compare(&down, &metrics::premultiplied(&lo.rgba));
+        println!(
+            "{:<28} {:>7} {:>7.3} {:>7.2} {:>7.3} {:>6.1} {:>5.1}",
+            f.name, s.pixels, s.mean_de, s.max_de, s.mean_da, s.max_channel, s.p99_channel
+        );
+        worst.mean_de = worst.mean_de.max(s.mean_de);
+        worst.max_de = worst.max_de.max(s.max_de);
+        worst.mean_da = worst.mean_da.max(s.mean_da);
+        worst.max_channel = worst.max_channel.max(s.max_channel);
+        worst.p99_channel = worst.p99_channel.max(s.p99_channel);
+        if s.mean_de >= PATH_MAX_MEAN_DE || s.mean_da >= PATH_MAX_MEAN_DA {
+            failures.push(format!("{}: {s:?}", f.name));
+        }
+    }
+    println!(
+        "gate 2 (1000 px) worst: mean ΔE {:.3}, max ΔE {:.2}, mean |Δα| {:.3}, max channel {:.1}, p99 {:.1}",
+        worst.mean_de, worst.max_de, worst.mean_da, worst.max_channel, worst.p99_channel
+    );
+    assert!(
+        failures.is_empty(),
+        "gate 2 (1000 px):\n{}",
         failures.join("\n")
     );
 }

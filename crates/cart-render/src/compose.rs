@@ -1,0 +1,266 @@
+//! The 1000 × 1000 output (ARCHITECTURE §6.2 steps 6–8, DECISIONS D9). New code: slot-mini has no canvas
+//! composition or soft shadow (its `cart_shadow` is the mask filled black, 01 §2.10).
+//!
+//! - Fit: the flattened k = 3 face is box-downscaled (`Sprite::resized`, premultiplied) so its longer side is
+//!   `F = round(fill / 100 × (1000 − 2 × padding))`, then placed at `floor((1000 − w) / 2)`,
+//!   `floor((1000 − h) / 2)`.
+//! - Shadow: the placed cart's alpha, offset down by `round(0.012 F)`, blurred by three box blurs approximating a
+//!   Gaussian of σ = 0.02 F, black, scaled by `strength / 100`, under the cart.
+//! - PNG: RGBA8 with fixed encoder settings.
+//!
+//! Integer maths throughout except the box widths, which come from IEEE-exact `sqrt` and `round`.
+
+use crate::canvas::Sprite;
+
+/// The output canvas side (`OUTPUT_SIZE` in web/src/types.ts).
+pub const SIZE: u32 = 1000;
+
+/// The render settings that change the image (`Settings` in web/src/types.ts, less the art host).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Compose {
+    /// Longer side of the cart as a percentage of the inner canvas: 50–100.
+    pub fill_percent: f64,
+    /// Margin on each side before `fill_percent` applies: 0–200 px.
+    pub padding_px: u32,
+    pub shadow: bool,
+    /// 0–100.
+    pub shadow_strength: u32,
+}
+
+impl Default for Compose {
+    /// `DEFAULT_SETTINGS`: fill 90%, padding 0, shadow on at 40.
+    fn default() -> Compose {
+        Compose {
+            fill_percent: 90.0,
+            padding_px: 0,
+            shadow: true,
+            shadow_strength: 40,
+        }
+    }
+}
+
+impl Compose {
+    /// The settings clamped to their documented ranges (a NaN fill is the default).
+    pub fn clamped(self) -> Compose {
+        let fill = if self.fill_percent.is_nan() {
+            90.0
+        } else {
+            self.fill_percent.clamp(50.0, 100.0)
+        };
+        Compose {
+            fill_percent: fill,
+            padding_px: self.padding_px.min(200),
+            shadow: self.shadow,
+            shadow_strength: self.shadow_strength.min(100),
+        }
+    }
+
+    /// The fit size F: the cart's longer side in output pixels.
+    pub fn fit(&self) -> u32 {
+        let s = self.clamped();
+        let inner = f64::from(SIZE - 2 * s.padding_px);
+        (s.fill_percent / 100.0 * inner).round() as u32
+    }
+}
+
+/// The cart's size after the fit: the longer side becomes `f`, the other keeps the aspect (rounded half up).
+pub fn fitted(w: u32, h: u32, f: u32) -> (u32, u32) {
+    if w >= h {
+        (
+            f,
+            ((u64::from(h) * u64::from(f) + u64::from(w) / 2) / u64::from(w)).max(1) as u32,
+        )
+    } else {
+        (
+            ((u64::from(w) * u64::from(f) + u64::from(h) / 2) / u64::from(h)).max(1) as u32,
+            f,
+        )
+    }
+}
+
+/// Box widths for three passes approximating a Gaussian of `sigma` (Kovesi, "Fast almost-Gaussian filtering",
+/// 2010): `m` passes of the lower odd width `wl`, the rest of `wl + 2`.
+pub fn shadow_boxes(sigma: f64) -> [u32; 3] {
+    const N: f64 = 3.0;
+    let ideal = (12.0 * sigma * sigma / N + 1.0).sqrt();
+    let mut wl = ideal.floor() as i64;
+    if wl % 2 == 0 {
+        wl -= 1;
+    }
+    let wl = wl.max(1);
+    let wu = wl + 2;
+    let wlf = wl as f64;
+    let m = ((12.0 * sigma * sigma - N * wlf * wlf - 4.0 * N * wlf - 3.0 * N) / (-4.0 * wlf - 4.0))
+        .round();
+    let m = m.clamp(0.0, N) as usize;
+    std::array::from_fn(|i| if i < m { wl as u32 } else { wu as u32 })
+}
+
+/// One box blur of odd width `w` along rows (`stride` 1) or columns, with zero outside the buffer. Values are
+/// alpha × 256; each output rounds half up.
+fn box_pass(buf: &mut [u32], bw: usize, bh: usize, w: u32, rows: bool) {
+    let r = (w / 2) as usize;
+    let (lines, len) = if rows { (bh, bw) } else { (bw, bh) };
+    let at = |line: usize, i: usize| if rows { line * bw + i } else { i * bw + line };
+    let mut line_buf = vec![0u32; len];
+    for line in 0..lines {
+        for (i, v) in line_buf.iter_mut().enumerate() {
+            *v = buf[at(line, i)];
+        }
+        let mut sum: u32 = line_buf[..r.min(len)].iter().sum();
+        for i in 0..len {
+            if i + r < len {
+                sum += line_buf[i + r];
+            }
+            buf[at(line, i)] = (sum + w / 2) / w;
+            if i >= r {
+                sum -= line_buf[i - r];
+            }
+        }
+    }
+}
+
+/// The shadow's alpha on the canvas, 0..=255: the cart's alpha at (x, y + offset), blurred, scaled by strength.
+fn shadow_alpha(cart: &Sprite, x: u32, y: u32, f: u32, strength: u32) -> Vec<u8> {
+    let offset = (12 * f + 500) / 1000;
+    let boxes = shadow_boxes(f64::from(f) / 50.0);
+    // Blur on a buffer with room for the spread on every side, so nothing is lost at the canvas edge.
+    let margin = boxes.iter().map(|w| w / 2).sum::<u32>() as usize;
+    let bw = SIZE as usize + 2 * margin;
+    let bh = SIZE as usize + 2 * margin + offset as usize;
+    let mut buf = vec![0u32; bw * bh];
+    for cy in 0..cart.h as usize {
+        let row = (y as usize + offset as usize + cy + margin) * bw + x as usize + margin;
+        for cx in 0..cart.w as usize {
+            buf[row + cx] = (cart.px[cy * cart.w as usize + cx] >> 24) * 256;
+        }
+    }
+    for w in boxes {
+        box_pass(&mut buf, bw, bh, w, true);
+        box_pass(&mut buf, bw, bh, w, false);
+    }
+    let mut out = vec![0u8; (SIZE * SIZE) as usize];
+    for oy in 0..SIZE as usize {
+        let row = (oy + margin) * bw + margin;
+        for ox in 0..SIZE as usize {
+            let v = buf[row + ox];
+            out[oy * SIZE as usize + ox] =
+                ((v * strength + 128 * 100) / (256 * 100)).min(255) as u8;
+        }
+    }
+    out
+}
+
+/// Place a flattened face (premultiplied, any scale) on the 1000 × 1000 canvas: fit, centre, shadow.
+/// Returns the premultiplied canvas.
+pub fn compose(face: &Sprite, settings: Compose) -> Sprite {
+    let s = settings.clamped();
+    let f = s.fit();
+    let (w, h) = fitted(face.w, face.h, f);
+    let cart = face.resized(w, h);
+    let (x, y) = ((SIZE - w) / 2, (SIZE - h) / 2);
+    let mut canvas = Sprite::new(SIZE, SIZE);
+    if s.shadow && s.shadow_strength > 0 {
+        let alpha = shadow_alpha(&cart, x, y, f, s.shadow_strength);
+        for (p, a) in canvas.px.iter_mut().zip(alpha) {
+            *p = u32::from(a) << 24;
+        }
+    }
+    canvas.draw_over(&cart, x as i32, y as i32);
+    canvas
+}
+
+/// Encode straight RGBA8 as a PNG with fixed settings: no ancillary chunks, default compression, adaptive
+/// filtering (all deterministic in png =0.17.16).
+pub fn encode_png(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Default);
+        enc.set_filter(png::FilterType::Sub);
+        enc.set_adaptive_filter(png::AdaptiveFilterType::Adaptive);
+        enc.write_header()
+            .expect("a PNG header writes into a Vec")
+            .write_image_data(rgba)
+            .expect("PNG data writes into a Vec");
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fit_follows_d9() {
+        assert_eq!(Compose::default().fit(), 900);
+        let c = Compose {
+            fill_percent: 75.0,
+            padding_px: 50,
+            ..Compose::default()
+        };
+        assert_eq!(c.fit(), 675);
+        // Out of range values clamp.
+        let c = Compose {
+            fill_percent: 400.0,
+            padding_px: 999,
+            ..Compose::default()
+        };
+        assert_eq!(c.fit(), 600);
+        assert_eq!(fitted(1080, 636, 900), (900, 530));
+        assert_eq!(fitted(936, 1011, 900), (833, 900));
+    }
+
+    #[test]
+    fn the_boxes_match_kovesi() {
+        // σ = 18 (F = 900): ideal width √1297 ≈ 36.01 → 35/37, m = round(1.5) = 2.
+        assert_eq!(shadow_boxes(18.0), [35, 35, 37]);
+        // The variance of the three boxes is close to σ².
+        for sigma in [5.0, 10.0, 13.5, 18.0, 20.0] {
+            let var: f64 = shadow_boxes(sigma)
+                .iter()
+                .map(|&w| (f64::from(w * w) - 1.0) / 12.0)
+                .sum();
+            assert!(
+                (var.sqrt() - sigma).abs() < 0.6,
+                "σ {sigma}: {}",
+                var.sqrt()
+            );
+        }
+    }
+
+    #[test]
+    fn a_box_pass_keeps_mass_and_symmetry() {
+        let (bw, bh) = (21usize, 1usize);
+        let mut buf = vec![0u32; bw];
+        buf[10] = 255 * 256 * 5;
+        box_pass(&mut buf, bw, bh, 5, true);
+        assert_eq!(&buf[8..13], &[255 * 256; 5]);
+        assert_eq!(buf.iter().filter(|&&v| v > 0).count(), 5);
+    }
+
+    #[test]
+    fn the_cart_is_centred_over_its_shadow() {
+        let mut face = Sprite::new(30, 20);
+        face.px.fill(0xFF00_00FF);
+        let out = compose(&face, Compose::default());
+        // 900 × 600 at (50, 200): the cart's corners are opaque blue, outside is shadow or clear.
+        let at = |x: u32, y: u32| out.px[(y * SIZE + x) as usize];
+        assert_eq!(at(50, 200), 0xFF00_00FF);
+        assert_eq!(at(949, 799), 0xFF00_00FF);
+        assert!(at(49, 200) >> 24 < 255);
+        // The shadow is below the cart (offset 11), not above.
+        assert!(at(500, 805) >> 24 > at(500, 194) >> 24);
+        assert_eq!(at(0, 0), 0);
+        let none = compose(
+            &face,
+            Compose {
+                shadow: false,
+                ..Compose::default()
+            },
+        );
+        assert_eq!(none.px[(805 * SIZE + 500) as usize], 0);
+    }
+}

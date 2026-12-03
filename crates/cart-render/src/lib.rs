@@ -3,6 +3,7 @@
 //! Pure: no file system, environment, clock, threads or randomness. Bytes in, bytes out.
 
 pub mod canvas;
+pub mod compose;
 pub mod face;
 pub mod geom;
 pub mod header;
@@ -13,6 +14,8 @@ pub mod shell;
 pub mod templates;
 pub mod text;
 
+use canvas::Sprite;
+use compose::Compose;
 use face::{CartFace, LabelArt};
 use geom::Mould;
 use shell::{Shell, ShellChoice, System};
@@ -63,9 +66,30 @@ impl CartSpec<'_> {
             h: face.h,
         }
     }
+
+    /// Step 5 premultiplied, as `compose` takes it (no round trip through straight alpha).
+    pub fn flat_sprite(&self, set: &TemplateSet) -> Sprite {
+        let face = self.face(set);
+        let shell = self.shell();
+        if layers::shows_interior(&shell) {
+            layers::flatten(set, self.mould(), &shell, &face)
+        } else {
+            Sprite::from_rgba(face.w, face.h, &face.rgba)
+        }
+    }
 }
 
 /// The grid thumbnail: the flattened face at device scale with slot-mini's own templates (DECISIONS D12).
 pub fn thumbnail(spec: &CartSpec) -> CartFace {
     spec.flat(templates::device())
+}
+
+/// The 1000 × 1000 output, straight RGBA: the k = 3 flattened face fitted, centred and shadowed (steps 6–7).
+pub fn render_rgba(spec: &CartSpec, settings: Compose) -> Vec<u8> {
+    compose::compose(&spec.flat_sprite(templates::hires()), settings).to_rgba()
+}
+
+/// The 1000 × 1000 PNG (`RenderApi.png`, step 8).
+pub fn render_png(spec: &CartSpec, settings: Compose) -> Vec<u8> {
+    compose::encode_png(&render_rgba(spec, settings), compose::SIZE, compose::SIZE)
 }
