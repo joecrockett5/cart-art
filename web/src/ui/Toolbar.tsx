@@ -68,10 +68,10 @@ export function Toolbar(p: ToolbarProps) {
         </label>
       </div>
       <div class="toolbar-group">
-        <span class="counts" aria-live="polite">
+        <span class="counts" aria-live="polite" aria-atomic="true">
           {filtered
             ? `${p.visible.toLocaleString('en')} of ${p.views.length.toLocaleString('en')}`
-            : `${p.views.length.toLocaleString('en')} carts`}
+            : `${p.views.length.toLocaleString('en')} ${p.views.length === 1 ? 'cart' : 'carts'}`}
           {p.selected > 0 && ` · ${p.selected.toLocaleString('en')} selected`}
           {p.hidden > 0 && ` (${p.hidden.toLocaleString('en')} hidden by the filter)`}
         </span>

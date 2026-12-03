@@ -266,8 +266,8 @@ export function App({ services }: { services: Services }) {
         (p) => setTask((t) => (t && !t.result ? { ...t, done: p.done, total: p.total } : t)),
         ctl.signal,
       );
+      // The result dialog announces the heading; a toast as well would read it twice.
       setTask((t) => (t ? { ...t, result } : t));
-      setStatus(result.heading);
     } catch (e) {
       const result: TaskResult = isAbort(e)
         ? { heading: 'Cancelled.', lines: [] }
@@ -540,9 +540,10 @@ export function App({ services }: { services: Services }) {
             </div>
           )}
         </main>
-        <div class="toast" role="status" aria-live="polite">
-          {status}
-        </div>
+      </div>
+      {/* Outside #main-content, which is inert while a dialog is open: the editor's messages are read too. */}
+      <div class="toast" role="status" aria-live="polite">
+        {status}
       </div>
 
       {editorView && libraryId && (

@@ -150,6 +150,10 @@ export function ProgressDialog({
       hideClose={!finished}
     >
       {task.note}
+      {/* One live region for the whole task, there from the start, so the outcome is read once when it lands. */}
+      <p class="sr-only" role="status">
+        {task.result?.heading ?? ''}
+      </p>
       {!finished ? (
         <>
           <div
@@ -178,7 +182,7 @@ export function ProgressDialog({
         </>
       ) : (
         <>
-          <div role="status" class={task.result!.error ? 'result error' : 'result'}>
+          <div class={task.result!.error ? 'result error' : 'result'}>
             <p>
               <strong>{task.result!.heading}</strong>
             </p>

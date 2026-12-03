@@ -136,9 +136,14 @@ export type IngestProgress = Extract<IngestEvent, { type: 'progress' }>;
 export function IngestView({ name, progress }: { name: string; progress: IngestProgress | null }) {
   const pct = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : undefined;
   const text = progress ? PHASE_TEXT[progress.phase] : 'Opening';
+  // The button that started this is gone: put focus on the heading so it isn't lost and the folder is read out.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => heading.current?.focus(), []);
   return (
     <section class="start" aria-labelledby="ingest-h" aria-busy="true">
-      <h2 id="ingest-h">Opening {name}…</h2>
+      <h2 id="ingest-h" ref={heading} tabIndex={-1}>
+        Opening {name}…
+      </h2>
       <div class="progress-block">
         <label for="ingest-p">
           {text}

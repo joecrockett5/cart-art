@@ -59,9 +59,8 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
           />
         )}
         {busy && (
-          <span class="preview-busy" role="status">
-            Rendering…
-          </span>
+          // Not a live region: it would be read after every edit. The figure's aria-busy says the same.
+          <span class="preview-busy">Rendering…</span>
         )}
       </div>
       <figcaption>
