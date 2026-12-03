@@ -10,6 +10,10 @@ license.workspace = true
 fontdue = "=0.9.5"
 png = "=0.17.16"
 
+[build-dependencies]
+# Makes the k = 3 template set at build time (build.rs).
+cart-templates = { path = "../cart-templates" }
+
 [dev-dependencies]
 # Gate 1 compares the port with slot-mini itself, built natively from the submodule.
 slot-mini-ui = { path = "../../reference/slot-mini/crates/slot-mini-ui" }

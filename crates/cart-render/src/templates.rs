@@ -152,6 +152,30 @@ pub const DEVICE_PNGS: [&[u8]; 13] = [
 /// The scale at which the 1000 px output is composed (DECISIONS D5).
 pub const HIRES_K: u32 = 3;
 
+macro_rules! hires_png {
+    ($name:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/templates/", $name, "@3x.png"))
+    };
+}
+
+/// The k = 3 set made by build.rs (DECISIONS D5), in `ASSETS` order. An empty entry means "byte-identical
+/// source to another asset" (`alias`).
+pub const HIRES_PNGS: [&[u8]; 13] = [
+    hires_png!("gba_cart"),
+    hires_png!("gb_cart"),
+    hires_png!("gbc_cart"),
+    hires_png!("gba_neutral"),
+    hires_png!("gb_neutral"),
+    hires_png!("gbc_neutral"),
+    hires_png!("gba_clear"),
+    hires_png!("gbc_clear"),
+    hires_png!("gba_interior"),
+    hires_png!("gb_interior"),
+    hires_png!("gbc_interior"),
+    hires_png!("board"),
+    hires_png!("gb_board"),
+];
+
 /// The source asset an empty k = 3 entry stands for: the clear shells are byte-identical to the neutral
 /// ones at 57fa101 (01 §6), so build.rs writes them once.
 const fn alias(asset: Asset) -> Asset {
@@ -216,6 +240,12 @@ pub fn device() -> &'static TemplateSet {
     &SET
 }
 
+/// The k = 3 templates for the 1000 px output.
+pub fn hires() -> &'static TemplateSet {
+    static SET: TemplateSet = TemplateSet::new(HIRES_K, &HIRES_PNGS);
+    &SET
+}
+
 /// bitmaps.rs `load`: decode, fit to `w × h` (centre crop when only wider, else nearest), then bleed.
 pub fn load(bytes: &[u8], w: u32, h: u32) -> Vec<u8> {
     let (mut rgba, sw, sh) = decode_png_bytes(bytes).expect("a template png decodes");
@@ -276,4 +306,46 @@ fn scale(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_template_loads_at_its_scale() {
+        for set in [device(), hires()] {
+            for asset in ASSETS {
+                let g = asset.mould().at(set.k);
+                assert_eq!(
+                    set.rgba(asset).len(),
+                    (g.w * g.h * 4) as usize,
+                    "{} at k = {}",
+                    asset.name(),
+                    set.k
+                );
+            }
+            for mould in [Mould::Gba, Mould::Notched, Mould::Rounded] {
+                let g = mould.at(set.k);
+                assert_eq!(set.mask(mould).len(), (g.w * g.h) as usize);
+            }
+        }
+    }
+
+    #[test]
+    fn the_clear_shells_fall_back_to_the_neutral_ones() {
+        assert!(HIRES_PNGS[Asset::GbaClear.index()].is_empty());
+        assert_eq!(
+            hires().rgba(Asset::GbaClear),
+            hires().rgba(Asset::GbaNeutral)
+        );
+        assert_eq!(
+            hires().rgba(Asset::GbcClear),
+            hires().rgba(Asset::GbcNeutral)
+        );
+        assert_eq!(
+            device().rgba(Asset::GbaClear),
+            device().rgba(Asset::GbaNeutral)
+        );
+    }
 }
