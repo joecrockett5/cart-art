@@ -7,6 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+fontdue = "=0.9.5"
+png = "=0.17.16"
+
+[dev-dependencies]
+# Gate 1 compares the port with slot-mini itself, built natively from the submodule.
+slot-mini-ui = { path = "../../reference/slot-mini/crates/slot-mini-ui" }
+slot-mini-gfx = { path = "../../reference/slot-mini/crates/slot-mini-gfx" }
+slot-mini-store = { path = "../../reference/slot-mini/crates/slot-mini-store" }
 
 [lints]
 workspace = true
