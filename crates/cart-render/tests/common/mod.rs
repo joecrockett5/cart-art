@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod fixtures;
+pub mod metrics;
 
 use cart_render::shell::{Outline, ShellChoice, ShellFinish, System};
 
