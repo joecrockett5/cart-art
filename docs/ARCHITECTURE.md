@@ -281,6 +281,18 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
 - Memory: ROMs are never held whole; zips are streamed; thumbnails are kept as `ImageBitmap`s for visible cards
   only, plus a small LRU. A thumbnail that fails to render tells its card, which shows "No preview" instead of
   loading forever; failures aren't cached, so the card tries again when it next mounts.
+- **WASM once:** opening a folder warms the render pool (`render.warm()`). The first render Worker compiles the 9 MB
+  WASM and posts the `WebAssembly.Module` back (`web/src/render/wasm.ts`); the other render Workers and the export
+  Worker start from it. If a Module can't be posted (`DataCloneError`) or the compile fails, each Worker compiles
+  its own.
+- **No forced layout on open:** the grid takes its size only from its ResizeObserver (after layout, before paint)
+  and adds the overscan rows after the first paint. A forced `clientWidth` read inside the ingest `ready` task used
+  to make one 50–140 ms task.
+- **CRC batches:** the ingest Worker sends CRC results in batches of 256 or every 500 ms, because each `crc` event
+  re-sorts the views in `App`.
+- **Measured** (`e2e/perf.spec.ts`, 1000 synthetic ROMs, 4-core container): 0.65–1.4 s to the grid, 0.8–1.9 s to
+  the thumbnails in view, no long task in most runs and none over 65 ms. The test's limits are 8 s, 15 s and
+  100 ms; it also scrolls to the end and checks the last thumbnails draw.
 
 ## 12. Testing
 
