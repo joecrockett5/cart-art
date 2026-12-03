@@ -1,0 +1,15 @@
+# Cloudflare Worker that relays slot's label art to slot cart art with CORS (docs/research/04-art-service.md §4).
+# The upstream is fixed in src/handle.ts. Deploy steps: README.md.
+name = "cart-art-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# routes = [{ pattern = "art-proxy.example.com", custom_domain = true }]   # optional: see README.md
+
+[vars]
+# Exact page origins allowed to read the art. Replace <owner> with the GitHub account that hosts the site.
+ALLOWED_ORIGINS = "https://<owner>.github.io,http://localhost:5173"
+
+# No request logs, no traces.
+[observability]
+enabled = false
