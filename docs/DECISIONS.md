@@ -101,10 +101,14 @@ Writing `Labels/` directly to the card through the File System Access API (`show
 - **Edge fade (added 2026-12-03, Phase 4):** at fill 90 and padding 0 a portrait GB/GBC cart has 50 px above and
   below it, but the shadow reaches 11 px (offset) + 52 px (blur) below the cart, so its tail was cut off at row 999.
   Within `round(σ)` px of each canvas edge (18 px at F = 900) the shadow's alpha now ramps linearly to zero per axis,
-  in integer maths; the outermost pixels never hold shadow. The cart's size, position and pixels don't change, and
+  in integer maths; the outermost pixels never hold shadow. The cart's size, position and colour don't change (at
+  fill 100 a translucent shell's composite alpha can drop by 1 where it lies over the faded shadow), and
   device-scale output (gate 1) never reaches `compose`. Rejected: shrinking F to leave room (breaks "longer side =
   fill %", resizes the cart when the shadow is toggled, impossible at fill 100); a smaller σ or offset for portrait
   carts (GB and GBA shadows would differ). At fill 100 the cart itself touches the edges, as the user chose.
+  Known trade-off (golden reviewer, Phase 4): at high fill and high strength (e.g. a portrait cart at fill 95–97,
+  strength 100) the shadow is still at alpha 130–180 where the fade starts, so the last ~20 px read as a steeper
+  vignette rather than a natural tail. Nothing is clipped; at the defaults the falloff is smooth.
 
 ## 2026-12-03 — D10. Online labels are off until a host is configured
 
