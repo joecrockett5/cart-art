@@ -15,6 +15,7 @@ import {
 } from './names';
 import type { FileItem, FromWorker, ImageItem, ToWorker, WorkerLike } from './protocol';
 import { openSaveSink, type OpenSaveSink, type SaveSink } from './save';
+import { postWasm, sharedModule } from '../render/wasm';
 
 export interface ExporterDeps {
   store: Pick<StoreApi, 'load' | 'getBlob'>;
@@ -34,7 +35,10 @@ export const IMAGES_ZIP_NAME = 'carts.zip';
 export const LABELS_ZIP_NAME = 'slot-labels.zip';
 
 export function createWorkerDefault(): WorkerLike {
-  return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as unknown as WorkerLike;
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  // The renderer the render Workers already compiled (render/wasm.ts): this one instantiates it instead.
+  void sharedModule().then((m) => postWasm(worker, m));
+  return worker as unknown as WorkerLike;
 }
 
 let dbPromise: Promise<CartArtDb> | undefined;

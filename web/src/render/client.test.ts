@@ -9,28 +9,46 @@ import { initSync } from './pkg/cart_render_wasm.js';
 import { createEngine } from './engine';
 import { createRenderClient, type WorkerLike } from './client';
 import type { CartSpec, RenderEngine } from './api';
-import type { Req, Res } from './protocol';
+import { isWasmInit, type Req, type Res, type WasmInit } from './protocol';
+import { sharedModule } from './wasm';
 import { DEFAULT_CROP, DEFAULT_SETTINGS } from '../types';
 import { makeGbRom } from '../test/roms';
 
 let engine: RenderEngine;
+let compiled: WebAssembly.Module;
 beforeAll(() => {
-  initSync({
-    module: readFileSync(fileURLToPath(new URL('./pkg/cart_render_wasm_bg.wasm', import.meta.url))),
-  });
+  compiled = new WebAssembly.Module(
+    readFileSync(fileURLToPath(new URL('./pkg/cart_render_wasm_bg.wasm', import.meta.url))),
+  );
+  initSync({ module: compiled });
   engine = createEngine();
 });
 
-/** Fake Workers that answer from the engine on a later task, recording what they ran. */
-function pool() {
+/**
+ * Fake Workers that answer from the engine on a later task, recording what they ran. Sent no module, a Worker
+ * "compiles" one (answers with the real module, or with none if `compiles` is false).
+ */
+function pool(compiles = true) {
   const ran: string[] = [];
   const workers: FakeWorker[] = [];
   class FakeWorker implements WorkerLike {
-    onmessage: ((e: MessageEvent<Res>) => void) | null = null;
+    onmessage: ((e: MessageEvent<Res | WasmInit>) => void) | null = null;
     onerror: ((e: ErrorEvent) => void) | null = null;
     terminated = false;
     busy = 0;
-    postMessage(req: Req): void {
+    /** The `WasmInit` the client sent: `module`, `none`, or not yet. */
+    init?: 'module' | 'none';
+    postMessage(req: Req | WasmInit): void {
+      if (isWasmInit(req)) {
+        this.init = req.module ? 'module' : 'none';
+        if (!req.module) {
+          setTimeout(() => {
+            const answer: WasmInit = compiles ? { type: 'wasm', module: compiled } : { type: 'wasm' };
+            this.onmessage?.({ data: answer } as MessageEvent<WasmInit>);
+          }, 1);
+        }
+        return;
+      }
       ran.push(`${req.op}:${req.op === 'thumbnail' ? (req.args[0] as CartSpec).stem : ''}`);
       this.busy++;
       setTimeout(() => {
@@ -100,6 +118,41 @@ describe('the render client', () => {
     await Promise.all(jobs);
     expect(p.ran).toHaveLength(8);
     expect(p.workers).toHaveLength(3);
+    client.dispose();
+  });
+
+  it('has the first Worker compile the renderer and sends its module to the others', async () => {
+    const p = pool();
+    const client = createRenderClient({ size: 3, spawn: p.spawn });
+    client.warm();
+    expect(p.workers).toHaveLength(3);
+    expect(p.workers.map((w) => w.init)).toEqual(['none', undefined, undefined]);
+    await expect(client.thumbnail(spec('t'))).resolves.toMatchObject({ width: 312 });
+    expect(p.workers.map((w) => w.init)).toEqual(['none', 'module', 'module']);
+    await expect(sharedModule()).resolves.toBe(compiled);
+    client.warm();
+    expect(p.workers).toHaveLength(3);
+    client.dispose();
+  });
+
+  it('lets every Worker load its own renderer when the first could not compile it', async () => {
+    const p = pool(false);
+    const client = createRenderClient({ size: 2, spawn: p.spawn });
+    client.warm();
+    await expect(client.headerFacts('GB', header)).resolves.toMatchObject({ autoShape: 'notched' });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(p.workers.map((w) => w.init)).toEqual(['none', 'none']);
+    client.dispose();
+  });
+
+  it('shares no module when the compiling Worker dies, and the rest load their own', async () => {
+    const p = pool();
+    const client = createRenderClient({ size: 2, spawn: p.spawn });
+    client.warm();
+    p.workers[0]!.terminate();
+    p.workers[0]!.onerror?.({ message: 'out of memory', preventDefault() {} } as ErrorEvent);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(p.workers[1]!.init).toBe('none');
     client.dispose();
   });
 
