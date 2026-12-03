@@ -5,7 +5,9 @@
 //!   `F = round(fill / 100 × (1000 − 2 × padding))`, then placed at `floor((1000 − w) / 2)`,
 //!   `floor((1000 − h) / 2)`.
 //! - Shadow: the placed cart's alpha, offset down by `round(0.012 F)`, blurred by three box blurs approximating a
-//!   Gaussian of σ = 0.02 F, black, scaled by `strength / 100`, under the cart.
+//!   Gaussian of σ = 0.02 F, black, scaled by `strength / 100`, under the cart. Within `round(σ)` px of the canvas
+//!   edge the shadow's alpha ramps linearly to zero (per axis), so a tail that reaches past the edge fades out
+//!   inside the image instead of being cut off there.
 //! - PNG: RGBA8 with fixed encoder settings.
 //!
 //! Integer maths throughout except the box widths, which come from IEEE-exact `sqrt` and `round`.
@@ -139,16 +141,42 @@ fn shadow_alpha(cart: &Sprite, x: u32, y: u32, f: u32, strength: u32) -> Vec<u8>
         box_pass(&mut buf, bw, bh, w, true);
         box_pass(&mut buf, bw, bh, w, false);
     }
+    // The blur reaches further than a portrait cart's 5% margin, so the tail would stop at the canvas edge. Fade
+    // it to zero over the last round(σ) px of each side instead: the edge pixels are clear and the cart keeps its
+    // size and place.
+    let width = fade_width(f);
+    let fade = edge_fade(width);
     let mut out = vec![0u8; (SIZE * SIZE) as usize];
     for oy in 0..SIZE as usize {
         let row = (oy + margin) * bw + margin;
+        let wy = fade[oy];
         for ox in 0..SIZE as usize {
             let v = buf[row + ox];
-            out[oy * SIZE as usize + ox] =
-                ((v * strength + 128 * 100) / (256 * 100)).min(255) as u8;
+            let a = ((v * strength + 128 * 100) / (256 * 100)).min(255);
+            out[oy * SIZE as usize + ox] = fade_alpha(a, fade[ox], wy, width) as u8;
         }
     }
     out
+}
+
+/// The fade width: σ = 0.02 F rounded, at least 1 px.
+fn fade_width(f: u32) -> u32 {
+    ((f + 25) / 50).max(1)
+}
+
+/// Per-pixel weights along one side of the canvas, 0..=width: the distance to the nearer edge, capped at the
+/// fade width. The outermost pixel weighs 0.
+fn edge_fade(width: u32) -> Vec<u32> {
+    (0..SIZE).map(|i| i.min(SIZE - 1 - i).min(width)).collect()
+}
+
+/// `a × wx × wy / width²`, rounded half up.
+fn fade_alpha(a: u32, wx: u32, wy: u32, width: u32) -> u32 {
+    let full = width * width;
+    if wx * wy == full {
+        return a;
+    }
+    (a * wx * wy + full / 2) / full
 }
 
 /// Place a flattened face (premultiplied, any scale) on the 1000 × 1000 canvas: fit, centre, shadow.
@@ -262,5 +290,38 @@ mod tests {
             },
         );
         assert_eq!(none.px[(805 * SIZE + 500) as usize], 0);
+    }
+
+    #[test]
+    fn the_shadow_fades_out_inside_the_canvas() {
+        // A portrait cart at fill 90: 50 px above and below, less than the shadow's offset plus blur reach.
+        let mut face = Sprite::new(20, 30);
+        face.px.fill(0xFF00_00FF);
+        let out = compose(
+            &face,
+            Compose {
+                shadow_strength: 100,
+                ..Compose::default()
+            },
+        );
+        let at = |x: u32, y: u32| out.px[(y * SIZE + x) as usize] >> 24;
+        for i in 0..SIZE {
+            for (x, y) in [(i, 0), (i, SIZE - 1), (0, i), (SIZE - 1, i)] {
+                assert_eq!(at(x, y), 0, "({x}, {y})");
+            }
+        }
+        // The tail is still there just inside the fade, and the cart is untouched: 600 × 900 at (200, 50).
+        assert!(at(500, 980) > 0);
+        assert_eq!(out.px[(50 * SIZE + 200) as usize], 0xFF00_00FF);
+        assert_eq!(out.px[(949 * SIZE + 799) as usize], 0xFF00_00FF);
+        // The fade is 18 px at F = 900 and leaves the shadow alone further in.
+        assert_eq!(fade_width(900), 18);
+        assert_eq!(
+            edge_fade(18)[..20],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 18]
+        );
+        assert_eq!(fade_alpha(200, 18, 18, 18), 200);
+        assert_eq!(fade_alpha(200, 9, 18, 18), 100);
+        assert_eq!(fade_alpha(255, 0, 18, 18), 0);
     }
 }
