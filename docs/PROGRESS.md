@@ -29,17 +29,28 @@ by the lead.
 
 | Track | Owns | Status |
 |---|---|---|
-| A. Renderer | `crates/**`, `web/src/render/**` (not `api.ts`) | launched |
-| B. Ingest + store | `web/src/ingest/**`, `web/src/store/**` (not `schema.ts`), `web/src/format/**`, `web/src/test/**` | launched |
-| C. UI | `web/src/ui/**`, `web/src/main.tsx`, `web/index.html`, `web/public/**`, `web/src/styles/**` | launched |
-| D. Export + art | `web/src/export/**`, `web/src/art/**`, `web/src/net.ts`, `proxy/**` | launched |
+| A. Renderer | `crates/**`, `web/src/render/**` (not `api.ts`) | running |
+| B. Ingest + store | `web/src/ingest/**`, `web/src/store/**` (not `schema.ts`), `web/src/format/**`, `web/src/test/**` | merged (`0d7c2c7`) |
+| C. UI | `web/src/ui/**`, `web/src/main.tsx`, `web/index.html`, `web/public/**`, `web/src/styles/**` | merged, against fakes |
+| D. Export + art | `web/src/export/**`, `web/src/art/**`, `web/src/net.ts`, `proxy/**` | merged |
 
-Phase 3 to-dos already known:
+Done after the merges: contract changes the tracks asked for (`CartView.hasImportedLabel`, `ArtApi.setHost`,
+`LibraryRecord.unpairedLabels`, skip reason `unsupported-system`); the ESLint rule restricting `fetch` to
+`web/src/net.ts`; the e2e guard watches the browser context (Worker requests too).
 
-- Wire real services into `web/src/main.tsx` in place of track C's fakes.
-- ESLint: restrict the global `fetch` everywhere except `web/src/net.ts` (and generated `pkg/`).
+Phase 3 to-dos:
+
+- Merge track A; wire real services in `web/src/ui/services.ts` `createServices()` (fakes stay for `?fake`):
+  `createRenderClient()`, `createStore()`, `createIngest()`, `createExporter({store, render, createWorker})`,
+  `createArt({store, render, ingest, artHost})`.
 - e2e: open a synthetic folder, edit, reload, download, keyboard-only, network guard.
 - CI: the wasm build must exist before `npm test` for tests that load the engine.
+- Record track deviations in ARCHITECTURE: B (opening `Roms/`/`Games/` directly; unrelated files ignored silently;
+  duplicates by NFC stem, first in path order wins), D (label export reuses the card's existing file name; zips use
+  data descriptors, which Java's `ZipInputStream` rejects; "lost" keeps earlier misses like slot-mini; proxy sends
+  CORS on errors), C (click selects, double-click/Enter edits).
+- Not done by C: drag-and-drop for Replace; bulk label reset for a selection; P2 items (undo, help).
+- Decide: `proxy/package.json` with `wrangler` as a devDependency (adds to the lockfile).
 
 ## Open items for the maintainer (brief §10)
 
@@ -55,3 +66,5 @@ Phase 3 to-dos already known:
 - 2026-12-03: Phase 0 started. Repo skeleton, guidelines, CI and Pages workflows written.
 - 2026-12-03: Phase 0 done (CI green: run 47191234635). Phase 1 done: five reports in `docs/research/`,
   `docs/ARCHITECTURE.md`, decisions D5–D13, shared contracts written. Phase 2 tracks launched.
+- 2026-12-03: Tracks B, C and D merged (479 tests green); contract follow-ups and the fetch lint rule committed.
+  Waiting on track A.
