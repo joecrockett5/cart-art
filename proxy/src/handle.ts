@@ -71,20 +71,37 @@ function route(path: string): Route | null {
   };
 }
 
-function allowedOrigins(env: Env): string[] {
-  return (env.ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s !== '');
+/**
+ * The configured origins, each in the form a browser sends in `Origin`, so `https://Me.github.io/` still matches
+ * `https://me.github.io`. `*` is kept; an entry that is not an http(s) origin (a typo, `null`) is dropped.
+ */
+export function allowedOrigins(env: Env): string[] {
+  const out: string[] = [];
+  for (const entry of (env.ALLOWED_ORIGINS ?? '').split(',')) {
+    const s = entry.trim();
+    if (s === '*') {
+      out.push(s);
+      continue;
+    }
+    try {
+      const url = new URL(s);
+      if (url.protocol === 'https:' || url.protocol === 'http:') out.push(url.origin);
+    } catch {
+      // Not an origin.
+    }
+  }
+  return out;
 }
 
 function baseHeaders(origin: string | null): Headers {
   const h = new Headers();
   h.set('X-Content-Type-Options', 'nosniff');
   h.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  // On every answer, with or without CORS headers: they depend on `Origin`, so a browser or shared cache that kept
+  // an answer to an `<img>` or a plain visit (no `Origin`, so no CORS headers) must not reuse it for the app's fetch.
+  h.set('Vary', 'Origin');
   if (origin !== null) {
     h.set('Access-Control-Allow-Origin', origin);
-    h.set('Vary', 'Origin');
     h.set('Access-Control-Expose-Headers', 'ETag');
   }
   return h;
@@ -102,6 +119,10 @@ export function etagMatches(ifNoneMatch: string | null, etag: string | null): bo
   const weak = (t: string) => t.trim().replace(/^W\//, '');
   const want = weak(etag);
   return ifNoneMatch.split(',').some((t) => t.trim() === '*' || weak(t) === want);
+}
+
+function timedOut(e: unknown): boolean {
+  return e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError');
 }
 
 function mediaType(contentType: string | null): string {
@@ -214,12 +235,9 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
       }),
     );
   } catch (e) {
-    const timedOut = e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    return text(
-      timedOut ? 504 : 502,
-      timedOut ? 'Upstream timed out' : 'Upstream unreachable',
-      baseHeaders(cors),
-    );
+    return timedOut(e)
+      ? text(504, 'Upstream timed out', baseHeaders(cors))
+      : text(502, 'Upstream unreachable', baseHeaders(cors));
   }
 
   const status = res.status;
@@ -261,7 +279,11 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
   }
   if (method === 'HEAD') return fromStored(res, null, r, cors, method, ifNoneMatch, false);
 
-  const body = await readCapped(res.body, r.maxBytes).catch(() => undefined);
+  // The timeout covers the body too: a host that stalls mid-answer is a timeout, not a cut-off.
+  const body = await readCapped(res.body, r.maxBytes).catch((e: unknown) =>
+    timedOut(e) ? 'timeout' : undefined,
+  );
+  if (body === 'timeout') return text(504, 'Upstream timed out', baseHeaders(cors));
   if (body === undefined) return text(502, 'Upstream answer cut off', baseHeaders(cors));
   if (body === null) return text(502, 'Upstream answer too large', baseHeaders(cors));
 

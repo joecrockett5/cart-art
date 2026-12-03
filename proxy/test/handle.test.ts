@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   IMAGE_MAX_BYTES,
   UPSTREAM,
+  allowedOrigins,
   etagMatches,
   handle,
   type CacheLike,
@@ -194,6 +195,22 @@ describe('CORS', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   });
 
+  // Without it, Chromium reused an <img>'s cached copy (no CORS headers, max-age=86400) for the app's CORS fetch of
+  // the same label, and the fetch failed (e2e/proxy.spec.ts checks the header end to end).
+  it('says Vary: Origin on every answer, CORS or not', async () => {
+    const { run } = setup((req) => (req.url.endsWith('.json') ? json() : webp()));
+    const answers = [
+      await run(IMG),
+      await run(IMG, { headers: { Origin: SITE } }),
+      await run(IMG, { headers: { Origin: 'https://evil.example' } }),
+      await run('/index.json'),
+      await run('/nope'),
+      await run('/index.json', { method: 'POST' }),
+    ];
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 403, 200, 404, 405]);
+    for (const res of answers) expect(res.headers.get('Vary')).toBe('Origin');
+  });
+
   it('puts CORS on a 404 too, so the page can tell "not there" from "unreachable"', async () => {
     const { run } = setup(() => new Response('nope', { status: 404 }));
     const res = await run(IMG, { headers: { Origin: SITE } });
@@ -206,6 +223,30 @@ describe('CORS', () => {
     for (const o of [`${SITE}/`, 'https://OWNER.github.io', 'https://owner.github.io.evil.example']) {
       expect((await run('/index.json', { headers: { Origin: o } })).status).toBe(403);
     }
+  });
+
+  it('reads configured origins the way browsers send them', () => {
+    expect(
+      allowedOrigins({
+        ALLOWED_ORIGINS:
+          ' https://Owner.GitHub.io/ ,http://localhost:5173/app,null,owner.github.io,file:///x,*,',
+      }),
+    ).toEqual(['https://owner.github.io', 'http://localhost:5173', '*']);
+    expect(allowedOrigins({})).toEqual([]);
+  });
+
+  it('allows an origin configured with a trailing slash or capitals, and never "null"', async () => {
+    const deps: Deps = { fetch: async () => json(), waitUntil: () => {} };
+    const ask = (origin: string) =>
+      handle(
+        new Request('https://proxy.example/index.json', { headers: { Origin: origin } }),
+        { ALLOWED_ORIGINS: 'https://Owner.github.io/,null' },
+        deps,
+      );
+    const ok = await ask(SITE);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
+    expect((await ask('null')).status).toBe(403);
   });
 });
 
@@ -457,5 +498,28 @@ describe('checks', () => {
       throw new TypeError('fetch failed');
     });
     expect((await run('/index.json')).status).toBe(502);
+  });
+
+  it('times out with 504 when the body stalls past the timeout, and caches nothing', async () => {
+    const cache = fakeCache();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array([1]));
+        c.error(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      },
+    });
+    const { run } = setup(() => new Response(body, { headers: { 'Content-Type': 'image/webp' } }), cache);
+    expect((await run(IMG)).status).toBe(504);
+    expect(cache.store.size).toBe(0);
+  });
+
+  it('answers 502 when the body is cut off for another reason', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.error(new TypeError('terminated'));
+      },
+    });
+    const { run } = setup(() => new Response(body, { headers: { 'Content-Type': 'image/webp' } }));
+    expect((await run(IMG)).status).toBe(502);
   });
 });
