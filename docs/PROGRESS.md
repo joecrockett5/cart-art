@@ -126,3 +126,9 @@ All answered on 2026-12-04:
   found a browser crash on reading a stored folder handle off the record; handles moved to their own store
   (IndexedDB v2, migrated) and private windows don't offer "Reopen". Dialogs now catch an Escape pressed straight
   after they open (an e2e flake). Version 0.4.0.
+- 2026-12-04: D17, from a maintainer report. In Firefox (Zen) on macOS, choosing an SD card's root did nothing:
+  Firefox's folder upload gives no files when a folder such as `.Spotlight-V100` can't be read. Fixes:
+  - folders can be dragged onto the page, and only the folders the scan needs are read;
+  - an empty pick now explains what happened;
+  - opening `Roms/` on its own shows that the card's labels and shells weren't read.
+  Version 0.5.0.

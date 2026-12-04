@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { compareCodePoints } from '../format/stem';
-import { tree } from '../test/fs';
+import { entryOf, tree } from '../test/fs';
 import { makeGbaRom, makeGbRom } from '../test/roms';
-import { scan } from './scan';
-import { LOOSE_FILES_ROOT, dirFromFiles } from './source';
+import { listForScan, scan } from './scan';
+import { LOOSE_FILES_ROOT, dirFromEntry, dirFromFiles, dirFromListing } from './source';
 
 const gba = makeGbaRom();
 const gb = makeGbRom();
@@ -80,6 +80,12 @@ describe('layout detection', () => {
     const slot = await scan(tree('Games', { 'GBA/A.gba': gba, 'GBA/Sub/B.gba': gba, 'GBAV/v.gba': gba }));
     expect(slot.layout).toBe('slot');
     expect(ids(slot)).toEqual(['GBA/A']);
+    // Labels/ sits beside them on the card, so the UI says it wasn't read; a folder of platform folders doesn't.
+    expect(onion.romsFolder).toBe(true);
+    expect(slot.romsFolder).toBe(true);
+    expect((await scan(tree('roms', { 'GB/T.gb': gb }))).romsFolder).toBe(true);
+    expect((await scan(tree('My ROMs', { 'GB/T.gb': gb }))).romsFolder).toBeUndefined();
+    expect((await scan(tree('SD', { 'Roms/GB/T.gb': gb }))).romsFolder).toBeUndefined();
   });
 
   it('plain folder: recursive, platform by extension (.bin/.dmg are not guessed)', async () => {
@@ -205,5 +211,53 @@ describe('SD card files', () => {
     expect(r.layout).toBe('plain');
     expect(ids(r)).toEqual(['GBA/A']);
     expect(r.labels).toHaveLength(1);
+  });
+});
+
+describe('listForScan (a dropped folder, DECISIONS D17)', () => {
+  const card = {
+    'Roms/GBA/Pokemon Emerald.gba': gba,
+    'Roms/GBA/Imgs/Pokemon Emerald.png': 'png',
+    'Roms/GB/Tetris.gb': gb,
+    'Labels/GBA/Pokemon Emerald.png': 'png',
+    'Labels/cart_shell.txt': 'x',
+    'App/slot-mini/data/cart_shell.txt': 'y',
+    'App/other/big.bin': 'z',
+    'BIOS/gba_bios.bin': 'b',
+  };
+  const shape = (r: Awaited<ReturnType<typeof scan>>) => ({
+    root: r.root,
+    layout: r.layout,
+    roms: paths(r),
+    skipped: r.skipped,
+    labels: r.labels.map((l) => l.path),
+    userShells: r.userShells?.path,
+    systemShells: r.systemShells?.path,
+  });
+
+  it('lists what the scan reads, so the Worker scans the same card', async () => {
+    const listing = await listForScan(dirFromEntry(entryOf('SDCARD', card)));
+    expect(listing.root).toBe('SDCARD');
+    expect(shape(await scan(dirFromListing(listing)))).toEqual(shape(await scan(tree('SDCARD', card))));
+    // Only what the scan asked for: not the BIOS, nor other apps' data.
+    expect(listing.files.map((f) => f.path).sort()).toEqual([
+      'SDCARD/App/slot-mini/data/cart_shell.txt',
+      'SDCARD/Labels/GBA/Pokemon Emerald.png',
+      'SDCARD/Labels/cart_shell.txt',
+      'SDCARD/Roms/GB/Tetris.gb',
+      'SDCARD/Roms/GBA/Pokemon Emerald.gba',
+    ]);
+    expect(await listing.files.find((f) => f.path.endsWith('Tetris.gb'))!.file.arrayBuffer()).toEqual(
+      gb.buffer.slice(gb.byteOffset, gb.byteOffset + gb.byteLength),
+    );
+  });
+
+  it('folders the browser can’t read (macOS’s hidden ones) don’t stop it', async () => {
+    const hidden = new Set(['.Spotlight-V100', '.Trashes', '.fseventsd']);
+    const listing = await listForScan(dirFromEntry(entryOf('SDCARD', card, hidden)));
+    expect(paths(await scan(dirFromListing(listing)))).toEqual([
+      'SDCARD/Roms/GB/Tetris.gb',
+      'SDCARD/Roms/GBA/Pokemon Emerald.gba',
+    ]);
   });
 });

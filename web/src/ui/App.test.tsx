@@ -304,4 +304,63 @@ describe('App', () => {
       expect(dialog.querySelector('[role="status"]')!.textContent).toBe("The zip wasn't saved.");
     });
   });
+
+  describe('opening a whole SD card (DECISIONS D17)', () => {
+    const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent ?? '');
+    const dirEntry = (name: string) =>
+      ({ name, isDirectory: true, isFile: false }) as unknown as FileSystemEntry;
+    function drop(target: Element, items: { kind: string; webkitGetAsEntry(): FileSystemEntry | null }[]) {
+      return act(() => {
+        for (const type of ['dragenter', 'dragover', 'drop']) {
+          const ev = new Event(type, { bubbles: true, cancelable: true });
+          Object.defineProperty(ev, 'dataTransfer', {
+            value: { types: ['Files'], items, dropEffect: 'none' },
+          });
+          target.dispatchEvent(ev);
+        }
+      });
+    }
+
+    it('says why when the folder upload gives no files', async () => {
+      const services = createFakeServices({ stepMs: 0, canPickDirectory: false });
+      await act(() => render(<App services={services} />, root));
+      const input = document.querySelector('[data-testid="folder-input"]')!;
+      await act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const text = await until(() => alerts()[0], 'the alert');
+      expect(text).toContain('Firefox and Safari do that with a whole SD card');
+      expect(text).toContain('Drag the SD card onto this page instead.');
+      expect(button('Open ROMs folder')).toBeTruthy();
+    });
+
+    it('opens a dropped folder, and says when it was the card’s Roms folder', async () => {
+      const services = createFakeServices({ stepMs: 0, canPickDirectory: false });
+      const dropped: FileSystemEntry[][] = [];
+      const fakeOpen = services.ingest.openDropped.bind(services.ingest);
+      services.ingest.openDropped = (entries, onEvent) => {
+        dropped.push(entries);
+        return fakeOpen(entries, (e) => onEvent(e.type === 'ready' ? { ...e, romsFolder: true } : e));
+      };
+      await act(() => render(<App services={services} />, root));
+      const start = document.querySelector('.start')!;
+      expect(start.textContent).toContain('drag the SD card');
+      const roms = dirEntry('Roms');
+      await drop(start, [{ kind: 'file', webkitGetAsEntry: () => roms }]);
+      await until(() => document.querySelector('[role="grid"]'), 'the grid');
+      expect(dropped).toEqual([[roms]]);
+      const notice = document.querySelector('[aria-label="Labels and shells not read"]')!;
+      expect(notice.textContent).toContain('This is the SD card’s Roms folder');
+      await act(() => notice.querySelector('button')!.click());
+      expect(document.querySelector('[aria-label="Labels and shells not read"]')).toBeNull();
+    });
+
+    it('says so when what was dropped is no file or folder', async () => {
+      const services = createFakeServices({ stepMs: 0, canPickDirectory: false });
+      await act(() => render(<App services={services} />, root));
+      await drop(document.querySelector('.start')!, [{ kind: 'file', webkitGetAsEntry: () => null }]);
+      const text = await until(() => alerts()[0], 'the alert');
+      expect(text).toContain('Nothing that was dropped is a folder or file.');
+    });
+  });
 });

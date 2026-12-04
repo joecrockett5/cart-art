@@ -77,6 +77,29 @@ export function SkippedNotice({
   );
 }
 
+/** The SD card's `Roms/` folder itself was opened: `Labels/` and the shells sit beside it, outside what was read. */
+export function RomsFolderNotice({ folder, onDismiss }: { folder: string; onDismiss: () => void }) {
+  return (
+    <div class="notice" role="region" aria-label="Labels and shells not read">
+      <div class="notice-text">
+        <p>
+          This is the SD card’s <code>{folder}</code> folder, so the card’s <code>Labels/</code> and shell
+          colours beside it weren’t read. To use them, open the SD card itself (the folder holding{' '}
+          <code>{folder}/</code> and <code>Labels/</code>), or drag the card onto this page.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Dismiss the labels and shells notice"
+        onClick={onDismiss}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
 /** What the banner offers besides Copy details: "Retry", or a next step such as "Choose the folder…". */
 export interface ErrorAction {
   label: string;

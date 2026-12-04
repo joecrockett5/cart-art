@@ -61,6 +61,17 @@ export function reopenFailedText(name: string, e: unknown): string {
 }
 
 /** The library's empty state: why no carts were found, from what was skipped. */
+/**
+ * The folder upload gave no files. Firefox and Safari hand over nothing when a folder anywhere inside can't be read,
+ * as happens with the hidden folders macOS puts on an SD card (DECISIONS D17).
+ */
+export const EMPTY_PICK_TEXT =
+  'The browser gave this page no files from that folder. Firefox and Safari do that with a whole SD card when it holds a folder they can’t read, such as the hidden ones macOS adds. Drag the SD card onto this page instead.';
+
+/** Something was dropped on the page that isn't a file or folder. */
+export const NOTHING_DROPPED_TEXT =
+  'Nothing that was dropped is a folder or file. Drag your SD card, or a folder of ROMs, onto this page.';
+
 export function noRomsText(skipped: readonly SkippedFile[]): { heading: string; lines: string[] } {
   const count = (r: SkippedFile['reason']) => skipped.filter((s) => s.reason === r).length;
   const zipped = count('zipped');

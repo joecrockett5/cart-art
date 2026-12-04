@@ -48,7 +48,14 @@ export type IngestEvent =
   | { type: 'layout'; layout: LibraryRecord['layout'] }
   | { type: 'progress'; phase: 'list' | 'headers' | 'import' | 'crc'; done: number; total: number }
   /** Headers read and the library written to the DB: the grid can load it now. CRCs continue in the background. */
-  | { type: 'ready'; library: LibraryId; carts: number; skipped: SkippedFile[] }
+  | {
+      type: 'ready';
+      library: LibraryId;
+      carts: number;
+      skipped: SkippedFile[];
+      /** The SD card's `Roms/` folder itself was opened, so `Labels/` and the shells beside it weren't read. */
+      romsFolder?: boolean;
+    }
   | { type: 'crc'; items: { id: string; crc: string }[] }
   | { type: 'done' }
   | { type: 'error'; message: string };
@@ -56,6 +63,11 @@ export type IngestEvent =
 export interface IngestApi {
   /** Open from `<input webkitdirectory>` files, or a directory handle where FSA exists. */
   open(source: File[] | FileSystemDirectoryHandle, onEvent: (e: IngestEvent) => void): Promise<LibraryId>;
+  /**
+   * Open what was dropped on the page (`DataTransferItem.webkitGetAsEntry()`): one folder, or several items as one
+   * folder. Read one folder at a time, so unreadable folders the scan doesn't need don't matter (DECISIONS D17).
+   */
+  openDropped(entries: FileSystemEntry[], onEvent: (e: IngestEvent) => void): Promise<LibraryId>;
   /** Re-open the stored handle of a library (asks permission); false if unavailable. */
   reopen(library: LibraryId, onEvent: (e: IngestEvent) => void): Promise<boolean>;
   /** CRC of one ROM now (jumps the background queue); cached. */

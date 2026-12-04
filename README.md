@@ -47,8 +47,10 @@ The screenshots use the synthetic ROMs and generated labels from the test suite.
 
 1. Open <https://joecrockett5.github.io/cart-art/> in a desktop browser. Chrome and Edge work best (they can
    reopen a folder later); Firefox and Safari use the browser's folder upload instead.
-2. Click **Open ROMs folder** and choose your SD card's root, or any folder of ROMs. Zipped ROMs aren't supported
-   and are listed as skipped.
+2. Click **Open ROMs folder** and choose your SD card's root, or any folder of ROMs, or drag the card onto the page.
+   In Firefox and Safari, drag the card in: their folder upload gives up on a card's hidden macOS folders. Choose
+   the card itself, not its `Roms/` folder, so that its labels and shell colours are read too. Zipped ROMs aren't
+   supported and are listed as skipped.
 3. Click a cart (or press Enter on it) to open the editor. Changes show in the preview at once and are saved.
 4. To change many carts, select them (click, Shift+click, Ctrl/Cmd+A, or Space on the keyboard) and use the bar
    that appears.

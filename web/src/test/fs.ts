@@ -46,3 +46,64 @@ export function failing(dir: SourceDir, paths: ReadonlySet<string>): SourceDir {
 
 /** Bytes that are not valid UTF-8 (a lone continuation byte). */
 export const NOT_UTF8 = new Uint8Array([0x47, 0x42, 0x41, 0x80, 0x0a]);
+
+/**
+ * A dropped folder as `DataTransferItem.webkitGetAsEntry()` gives it, for `root` with these relative paths.
+ * `readEntries` answers two entries at a time (Chromium gives 100), and listing a folder in `unreadable` (relative
+ * paths) fails as Firefox's does for a folder it may not read, such as `.Spotlight-V100` on a Mac's SD card.
+ */
+export function entryOf(
+  root: string,
+  entries: Record<string, Entry>,
+  unreadable: ReadonlySet<string> = new Set(),
+): FileSystemDirectoryEntry {
+  type Tree = Map<string, Tree | File>;
+  const top: Tree = new Map();
+  for (const f of filesOf(root, entries)) {
+    const parts = f.webkitRelativePath.split('/').slice(1);
+    let node = top;
+    for (const seg of parts.slice(0, -1)) {
+      let next = node.get(seg);
+      if (!(next instanceof Map)) node.set(seg, (next = new Map()));
+      node = next;
+    }
+    node.set(parts[parts.length - 1]!, f);
+  }
+  for (const u of unreadable) {
+    let node = top;
+    for (const seg of u.split('/')) {
+      let next = node.get(seg);
+      if (!(next instanceof Map)) node.set(seg, (next = new Map()));
+      node = next;
+    }
+  }
+  const dirEntry = (name: string, rel: string, node: Tree): FileSystemDirectoryEntry =>
+    ({
+      name,
+      isDirectory: true,
+      isFile: false,
+      createReader() {
+        const all = [...node].map(([n, v]) => {
+          const r = rel ? `${rel}/${n}` : n;
+          return v instanceof Map
+            ? dirEntry(n, r, v)
+            : ({
+                name: n,
+                isDirectory: false,
+                isFile: true,
+                file: (ok: (f: File) => void) => ok(v),
+              } as unknown);
+        });
+        let at = 0;
+        return {
+          readEntries(ok: (e: unknown[]) => void, err: (e: unknown) => void) {
+            queueMicrotask(() => {
+              if (unreadable.has(rel)) return err(new DOMException('denied', 'NotReadableError'));
+              ok(all.slice(at, (at += 2)));
+            });
+          },
+        };
+      },
+    }) as unknown as FileSystemDirectoryEntry;
+  return dirEntry(root, '', top);
+}

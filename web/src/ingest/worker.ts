@@ -5,7 +5,7 @@ import { openCartArtDb } from '../store/schema';
 import type { CartArtDb } from '../store/schema';
 import { errorMessage, IngestEngine } from './engine';
 import type { FromWorker, ToWorker } from './protocol';
-import { dirFromFiles, dirFromHandle } from './source';
+import { dirFromFiles, dirFromHandle, dirFromListing, isListing } from './source';
 
 let dbp: Promise<CartArtDb> | undefined;
 const engine = new IngestEngine(() => (dbp ??= openCartArtDb()));
@@ -18,8 +18,12 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
   const m = ev.data;
   if (m.type === 'open') {
     const { reqId, source, remember } = m;
-    const root = Array.isArray(source) ? dirFromFiles(source) : dirFromHandle(source);
-    const handle = Array.isArray(source) || !remember ? undefined : source;
+    const root = Array.isArray(source)
+      ? dirFromFiles(source)
+      : isListing(source)
+        ? dirFromListing(source)
+        : dirFromHandle(source);
+    const handle = Array.isArray(source) || isListing(source) || !remember ? undefined : source;
     engine
       .open(root, (event) => post({ type: 'event', reqId, event }), handle)
       .then((value) => post({ type: 'result', reqId, ok: true, value }))

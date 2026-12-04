@@ -312,6 +312,14 @@ class FakeIngest implements IngestApi {
     return id;
   }
 
+  /** One dropped folder opens under its name; several items as "Dropped items". Nothing is listed. */
+  async openDropped(entries: FileSystemEntry[], onEvent: (e: IngestEvent) => void) {
+    const only = entries.length === 1 ? entries[0] : undefined;
+    const id = only?.isDirectory ? only.name : 'Dropped items';
+    await this.run(id, undefined, onEvent);
+    return id;
+  }
+
   async reopen(library: LibraryId, onEvent: (e: IngestEvent) => void) {
     await this.run(library, { name: library }, onEvent);
     return true;

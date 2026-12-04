@@ -16,7 +16,7 @@ import {
 import type { LibraryRecord } from '../store/schema';
 import type { SkippedFile, System } from '../types';
 import { SYSTEMS } from '../types';
-import type { SourceDir, SourceFile } from './source';
+import type { Listing, SourceDir, SourceFile } from './source';
 
 export type Layout = LibraryRecord['layout'];
 
@@ -51,6 +51,11 @@ export interface ScanResult {
   userShells?: SourceFile;
   /** `App/slot-mini/data/cart_shell.txt`. */
   systemShells?: SourceFile;
+  /**
+   * The opened folder is an SD card's `Roms/` (or slot's `Games/`) itself, so the card's `Labels/` and shells beside
+   * it weren't read.
+   */
+  romsFolder?: boolean;
 }
 
 /** Onion keeps box art and per-game config beside the ROMs (scan.rs:149). Exact names, as slot-mini compares. */
@@ -173,6 +178,7 @@ export async function scan(root: SourceDir): Promise<ScanResult> {
   const top = await root.list();
   const c = new Collector();
   let layout: Layout;
+  let romsFolder = false;
 
   const onion = (
     await Promise.all(named(top.dirs, 'Roms').map(async (d) => platformDirs((await d.list()).dirs)))
@@ -197,6 +203,7 @@ export async function scan(root: SourceDir): Promise<ScanResult> {
     const isSlot = direct.some((p) => p.system === 'GBAV');
     layout = isSlot ? 'slot' : 'onion';
     await c.walk(direct, isSlot);
+    romsFolder = ['roms', 'games'].includes(asciiLower(root.name));
   } else {
     layout = 'plain';
     await c.plain(root, true);
@@ -216,6 +223,7 @@ export async function scan(root: SourceDir): Promise<ScanResult> {
   c.skipped.sort((a, b) => compareCodePoints(a.path, b.path));
 
   const result: ScanResult = { root: root.name, layout, roms, skipped: c.skipped, labels: [] };
+  if (romsFolder) result.romsFolder = true;
 
   const labelsDir = named(top.dirs, 'Labels')[0];
   if (labelsDir) {
@@ -233,4 +241,30 @@ export async function scan(root: SourceDir): Promise<ScanResult> {
     if (system) result.systemShells = system;
   }
   return result;
+}
+
+/**
+ * Everything `scan` reads under `root`, as a `Listing` for the ingest Worker: each folder it lists and the files in
+ * them. Used for a dropped folder, which is read on the main thread (only folder listings: no file is read here).
+ */
+export async function listForScan(root: SourceDir): Promise<Listing> {
+  const dirs = new Map<string, true>();
+  const files = new Map<string, SourceFile>();
+  const record = (d: SourceDir): SourceDir => ({
+    name: d.name,
+    path: d.path,
+    async list() {
+      const l = await d.list();
+      dirs.set(d.path, true);
+      for (const f of l.files) files.set(f.path, f);
+      return { dirs: l.dirs.map(record), files: l.files };
+    },
+  });
+  await scan(record(root));
+  return {
+    kind: 'listing',
+    root: root.name,
+    dirs: [...dirs.keys()],
+    files: await Promise.all([...files.values()].map(async (f) => ({ path: f.path, file: await f.file() }))),
+  };
 }

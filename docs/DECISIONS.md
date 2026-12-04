@@ -194,3 +194,31 @@ Writing `Labels/` directly to the card through the File System Access API (`show
   looking private, the card opens and after a reload "Reopen" isn't offered; looking normal, the reload loads the
   start screen with "Reopen" shown (it isn't clicked: that crashes this browser, as checked by hand). Unit tests
   cover the heuristic, the `remember` flag and the v1 → v2 migration.
+
+## 2026-12-04 — D17. Whole SD cards in Firefox and Safari: drag and drop
+
+- **Report (maintainer, Zen, a Firefox build, on macOS):** choosing `Roms/` worked but didn't read the card's
+  labels or shells. Choosing the card's root showed nothing at all: no error, and the start screen stayed.
+- **Cause:** Firefox has no `showDirectoryPicker`, so the app uses `<input webkitdirectory>`. Firefox lists the
+  whole tree before handing anything over (`GetFilesHelper::ExploreDirectory`). If any folder in the tree can't be
+  read, the walk stops there. macOS puts unreadable hidden folders on a card: `.Spotlight-V100`, `.Trashes` and
+  `.fseventsd`. The input still fires `change`, but with no files (or only those listed before the failure), and
+  the app ignored an empty pick. `Roms/` alone has no such folders, which is why it worked. `Labels/` and
+  `App/slot-mini/` sit beside `Roms/`, so opening `Roms/` can't import them. Chrome's picker is not affected: its
+  blocklist doesn't cover removable volumes.
+- **Decision:**
+  1. **Drag and drop.** A folder dragged onto the page is read through `webkitGetAsEntry()` (every browser), one
+     folder at a time, and only the folders the scan needs. Unreadable folders the scan never lists don't matter.
+     Entries can't be sent to a Worker, so the main thread lists what the scan reads (`listForScan`: folder
+     listings only, no file bytes) and sends the Worker a `Listing` of paths and `File`s. The Worker then scans the
+     listing the same way. In Chromium, a single dropped folder is opened from its handle
+     (`getAsFileSystemHandle`) instead, so "Reopen" works for it as for the picker.
+  2. **An empty pick is an error,** and the error says to drag the card in.
+  3. **Opening `Roms/` (or `Games/`) itself shows a notice** that the card's labels and shells weren't read
+     (`ScanResult.romsFolder`, passed in the `ready` event; nothing is stored).
+- **Not fixed:** a pick that Firefox cut short part-way can't be told apart from a whole one. It still opens, with
+  some files missing.
+- **Tests:** unit tests use fake entries in which some folders fail to list (`entryOf` in `web/src/test/fs.ts`). A
+  dropped card with `.Spotlight-V100`, `.Trashes` and `.fseventsd` scans the same as the card itself. The App tests
+  cover a drop, the empty pick and the notice. Playwright can't make a folder drop, so there is no e2e test.
+
