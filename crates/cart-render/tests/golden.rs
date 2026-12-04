@@ -28,6 +28,7 @@ fn goldens() -> Vec<(&'static str, &'static str, Compose)> {
             "gbc_clear_label_padded",
             "label_gbc_clear",
             Compose {
+                size: SIZE,
                 fill_percent: 70.0,
                 padding_px: 50,
                 shadow: true,
@@ -43,6 +44,7 @@ fn goldens() -> Vec<(&'static str, &'static str, Compose)> {
             "gbc_bare_full",
             "bare_gbc",
             Compose {
+                size: SIZE,
                 fill_percent: 100.0,
                 padding_px: 0,
                 shadow: true,

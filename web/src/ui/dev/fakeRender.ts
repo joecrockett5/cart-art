@@ -4,7 +4,7 @@
 
 import type { CartSpec, HeaderFacts, LabelProbe, RenderApi, Rgba } from '../../render/api';
 import type { Crop, Settings, ShellChoice, System } from '../../types';
-import { LABEL_EXPORT_SIZE, OUTPUT_SIZE } from '../../types';
+import { LABEL_EXPORT_SIZE, outputSize } from '../../types';
 import { cropRect, frameAspect } from '../crop';
 
 const DEVICE: Record<System, { w: number; h: number }> = {
@@ -269,9 +269,11 @@ export function createFakeRender(opts: { latencyMs?: number } = {}): RenderApi {
       await delay(latency * 4);
       if (!hasCanvas()) return TINY_PNG;
       const face = await drawFace(spec);
-      const out = new OffscreenCanvas(OUTPUT_SIZE, OUTPUT_SIZE);
+      const size = outputSize(settings.sizePx);
+      const out = new OffscreenCanvas(size, size);
       const ctx = out.getContext('2d')!;
-      const F = Math.round((settings.fillPercent / 100) * (OUTPUT_SIZE - 2 * settings.paddingPx));
+      const pad = Math.round((settings.paddingPx * size) / 1000);
+      const F = Math.round((settings.fillPercent / 100) * (size - 2 * pad));
       const s = F / Math.max(face.width, face.height);
       const w = Math.round(face.width * s);
       const h = Math.round(face.height * s);
@@ -281,7 +283,7 @@ export function createFakeRender(opts: { latencyMs?: number } = {}): RenderApi {
         ctx.shadowOffsetY = Math.round(0.012 * F);
       }
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(face, Math.floor((OUTPUT_SIZE - w) / 2), Math.floor((OUTPUT_SIZE - h) / 2), w, h);
+      ctx.drawImage(face, Math.floor((size - w) / 2), Math.floor((size - h) / 2), w, h);
       return encode(out);
     },
     async bakeLabel(source: Uint8Array, system: System, crop: Crop) {

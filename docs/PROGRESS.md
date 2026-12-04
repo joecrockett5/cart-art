@@ -95,17 +95,14 @@ Four tracks, each in its own worktree, merged by the lead:
 
 ## Open items for the maintainer (brief §10)
 
-- **Shell art (D5):** high-resolution painted shells do not exist. Ask slot's artist for source files, or accept the
-  resampled hybrid. Until then lettering at 1000 px is softer than vector art.
-- **Art service (D10):** `art.slot-cfw.fyi` allows CORS only for `studio.slot-cfw.fyi`. Either host `proxy/` and
-  set `VITE_ART_HOST`, or ask slot's maintainer to allow this site's origin (and expose `ETag`). The licence of the
-  label images is unknown; a public proxy redistributes them.
+All answered on 2026-12-04:
+
+- **Shell art (D5):** the resampled hybrid is accepted as it is.
+- **Art service (D10):** online labels stay off on the public site; users self-host `proxy/` if they want them.
 - **Repo and Pages URL:** `joecrockett5/cart-art`, Pages from `main` at <https://joecrockett5.github.io/cart-art/>.
-  Pages must be enabled with **Source: GitHub Actions** in the repository settings.
-- **Shadow (optional):** at high fill and strength the edge fade makes the vignette steeper near the edges (the
-  reviewer's note on D9). Fine at the defaults.
-- **Incognito (unverified):** Chromium crashes reading OPFS handles off the record; a stored folder handle in an
-  Incognito window may hit the same bug. Not reproduced in the app.
+- **Shadow (D9):** the edge fade stays as it is.
+- **Incognito (D16):** checked. Only Playwright's headless shell crashes; full Chromium opens and reopens off the
+  record, and `e2e/private.spec.ts` guards it. "Reopen" stays.
 
 ## Log
 
@@ -123,3 +120,6 @@ Four tracks, each in its own worktree, merged by the lead:
   done.
 - 2026-12-03: Phase 4 tracks X, S, P and A merged; goldens approved; README with screenshots; version 0.3.0.
 - 2026-12-03: PR #1 merged; Pages deployed. Phase 4 done. Remaining: the maintainer items above.
+- 2026-12-04: Maintainer items answered (D5, D9, D10 confirmed; D16 Incognito checked, not a bug in the app).
+  Output sizes added (D15): 1000, 800, 600, 512, 400, 300, 256, 200 px for PNGs, zips and the preview. 1000 px output
+  is byte-identical. Version 0.4.0.

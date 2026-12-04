@@ -240,6 +240,20 @@ describe('blobs, settings, lastLibrary', () => {
     expect(await createStore(await openCartArtDb(name)).getSettings()).toEqual(s);
   });
 
+  it('settings saved before image sizes existed open at 1000 px, and odd sizes snap to an offered one', async () => {
+    const name = freshDbName();
+    const db = await openCartArtDb(name);
+    // A 0.3.0 record: no sizePx.
+    const { sizePx: _, ...old } = { ...DEFAULT_SETTINGS, fillPercent: 80 };
+    await db.put('settings', old as typeof DEFAULT_SETTINGS, 'settings');
+    const store = createStore(db);
+    expect(await store.getSettings()).toEqual({ ...DEFAULT_SETTINGS, fillPercent: 80, sizePx: 1000 });
+    await store.saveSettings({ ...DEFAULT_SETTINGS, sizePx: 510 });
+    expect((await store.getSettings()).sizePx).toBe(512);
+    await store.saveSettings({ ...DEFAULT_SETTINGS, sizePx: 256 });
+    expect((await createStore(await openCartArtDb(name)).getSettings()).sizePx).toBe(256);
+  });
+
   it('lastLibrary is the most recently opened', async () => {
     const db = await freshDb();
     const store = createStore(db);

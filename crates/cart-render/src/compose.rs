@@ -1,9 +1,10 @@
-//! The 1000 × 1000 output (ARCHITECTURE §6.2 steps 6–8, DECISIONS D9). New code: slot-mini has no canvas
-//! composition or soft shadow (its `cart_shadow` is the mask filled black, 01 §2.10).
+//! The square output, S × S with S = 1000 by default (ARCHITECTURE §6.2 steps 6–8, DECISIONS D9, D15). New code:
+//! slot-mini has no canvas composition or soft shadow (its `cart_shadow` is the mask filled black, 01 §2.10).
 //!
+//! - Size: S is one of the sizes the app offers (200–1000 px); padding is given in px at S = 1000 and scales with
+//!   S: `p = round(padding × S / 1000)`. At S = 1000 every step below is the original 1000 px one.
 //! - Fit: the flattened k = 3 face is box-downscaled (`Sprite::resized`, premultiplied) so its longer side is
-//!   `F = round(fill / 100 × (1000 − 2 × padding))`, then placed at `floor((1000 − w) / 2)`,
-//!   `floor((1000 − h) / 2)`.
+//!   `F = round(fill / 100 × (S − 2p))`, then placed at `floor((S − w) / 2)`, `floor((S − h) / 2)`.
 //! - Shadow: the placed cart's alpha, offset down by `round(0.012 F)`, blurred by three box blurs approximating a
 //!   Gaussian of σ = 0.02 F, black, scaled by `strength / 100`, under the cart. Within `round(σ)` px of the canvas
 //!   edge the shadow's alpha ramps linearly to zero (per axis), so a tail that reaches past the edge fades out
@@ -14,15 +15,20 @@
 
 use crate::canvas::Sprite;
 
-/// The output canvas side (`OUTPUT_SIZE` in web/src/types.ts).
+/// The default and largest output canvas side (`OUTPUT_SIZE` in web/src/types.ts).
 pub const SIZE: u32 = 1000;
+
+/// The smallest canvas side the renderer draws; smaller requests clamp to it.
+pub const MIN_SIZE: u32 = 64;
 
 /// The render settings that change the image (`Settings` in web/src/types.ts, less the art host).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Compose {
+    /// The canvas side in px: 64–1000 (`sizePx`; the app offers `OUTPUT_SIZES`).
+    pub size: u32,
     /// Longer side of the cart as a percentage of the inner canvas: 50–100.
     pub fill_percent: f64,
-    /// Margin on each side before `fill_percent` applies: 0–200 px.
+    /// Margin on each side before `fill_percent` applies: 0–200 px at size 1000, scaled with the size.
     pub padding_px: u32,
     pub shadow: bool,
     /// 0–100.
@@ -30,9 +36,10 @@ pub struct Compose {
 }
 
 impl Default for Compose {
-    /// `DEFAULT_SETTINGS`: fill 90%, padding 0, shadow on at 40.
+    /// `DEFAULT_SETTINGS`: 1000 px, fill 90%, padding 0, shadow on at 40.
     fn default() -> Compose {
         Compose {
+            size: SIZE,
             fill_percent: 90.0,
             padding_px: 0,
             shadow: true,
@@ -50,6 +57,7 @@ impl Compose {
             self.fill_percent.clamp(50.0, 100.0)
         };
         Compose {
+            size: self.size.clamp(MIN_SIZE, SIZE),
             fill_percent: fill,
             padding_px: self.padding_px.min(200),
             shadow: self.shadow,
@@ -57,10 +65,16 @@ impl Compose {
         }
     }
 
+    /// The padding in output pixels: `padding_px` is in px at size 1000, so it scales with the canvas (half up).
+    pub fn padding(&self) -> u32 {
+        let s = self.clamped();
+        (s.padding_px * s.size + SIZE / 2) / SIZE
+    }
+
     /// The fit size F: the cart's longer side in output pixels.
     pub fn fit(&self) -> u32 {
         let s = self.clamped();
-        let inner = f64::from(SIZE - 2 * s.padding_px);
+        let inner = f64::from(s.size - 2 * s.padding());
         (s.fill_percent / 100.0 * inner).round() as u32
     }
 }
@@ -123,13 +137,14 @@ fn box_pass(buf: &mut [u32], bw: usize, bh: usize, w: u32, rows: bool) {
 }
 
 /// The shadow's alpha on the canvas, 0..=255: the cart's alpha at (x, y + offset), blurred, scaled by strength.
-fn shadow_alpha(cart: &Sprite, x: u32, y: u32, f: u32, strength: u32) -> Vec<u8> {
+fn shadow_alpha(cart: &Sprite, x: u32, y: u32, size: u32, f: u32, strength: u32) -> Vec<u8> {
     let offset = (12 * f + 500) / 1000;
     let boxes = shadow_boxes(f64::from(f) / 50.0);
     // Blur on a buffer with room for the spread on every side, so nothing is lost at the canvas edge.
     let margin = boxes.iter().map(|w| w / 2).sum::<u32>() as usize;
-    let bw = SIZE as usize + 2 * margin;
-    let bh = SIZE as usize + 2 * margin + offset as usize;
+    let side = size as usize;
+    let bw = side + 2 * margin;
+    let bh = side + 2 * margin + offset as usize;
     let mut buf = vec![0u32; bw * bh];
     for cy in 0..cart.h as usize {
         let row = (y as usize + offset as usize + cy + margin) * bw + x as usize + margin;
@@ -145,15 +160,15 @@ fn shadow_alpha(cart: &Sprite, x: u32, y: u32, f: u32, strength: u32) -> Vec<u8>
     // it to zero over the last round(σ) px of each side instead: the edge pixels are clear and the cart keeps its
     // size and place.
     let width = fade_width(f);
-    let fade = edge_fade(width);
-    let mut out = vec![0u8; (SIZE * SIZE) as usize];
-    for oy in 0..SIZE as usize {
+    let fade = edge_fade(size, width);
+    let mut out = vec![0u8; side * side];
+    for oy in 0..side {
         let row = (oy + margin) * bw + margin;
         let wy = fade[oy];
-        for ox in 0..SIZE as usize {
+        for ox in 0..side {
             let v = buf[row + ox];
             let a = ((v * strength + 128 * 100) / (256 * 100)).min(255);
-            out[oy * SIZE as usize + ox] = fade_alpha(a, fade[ox], wy, width) as u8;
+            out[oy * side + ox] = fade_alpha(a, fade[ox], wy, width) as u8;
         }
     }
     out
@@ -166,8 +181,8 @@ fn fade_width(f: u32) -> u32 {
 
 /// Per-pixel weights along one side of the canvas, 0..=width: the distance to the nearer edge, capped at the
 /// fade width. The outermost pixel weighs 0.
-fn edge_fade(width: u32) -> Vec<u32> {
-    (0..SIZE).map(|i| i.min(SIZE - 1 - i).min(width)).collect()
+fn edge_fade(size: u32, width: u32) -> Vec<u32> {
+    (0..size).map(|i| i.min(size - 1 - i).min(width)).collect()
 }
 
 /// `a × wx × wy / width²`, rounded half up.
@@ -179,17 +194,18 @@ fn fade_alpha(a: u32, wx: u32, wy: u32, width: u32) -> u32 {
     (a * wx * wy + full / 2) / full
 }
 
-/// Place a flattened face (premultiplied, any scale) on the 1000 × 1000 canvas: fit, centre, shadow.
+/// Place a flattened face (premultiplied, any scale) on the S × S canvas: fit, centre, shadow.
 /// Returns the premultiplied canvas.
 pub fn compose(face: &Sprite, settings: Compose) -> Sprite {
     let s = settings.clamped();
+    let size = s.size;
     let f = s.fit();
     let (w, h) = fitted(face.w, face.h, f);
     let cart = face.resized(w, h);
-    let (x, y) = ((SIZE - w) / 2, (SIZE - h) / 2);
-    let mut canvas = Sprite::new(SIZE, SIZE);
+    let (x, y) = ((size - w) / 2, (size - h) / 2);
+    let mut canvas = Sprite::new(size, size);
     if s.shadow && s.shadow_strength > 0 {
-        let alpha = shadow_alpha(&cart, x, y, f, s.shadow_strength);
+        let alpha = shadow_alpha(&cart, x, y, size, f, s.shadow_strength);
         for (p, a) in canvas.px.iter_mut().zip(alpha) {
             *p = u32::from(a) << 24;
         }
@@ -317,11 +333,44 @@ mod tests {
         // The fade is 18 px at F = 900 and leaves the shadow alone further in.
         assert_eq!(fade_width(900), 18);
         assert_eq!(
-            edge_fade(18)[..20],
+            edge_fade(SIZE, 18)[..20],
             [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 18]
         );
         assert_eq!(fade_alpha(200, 18, 18, 18), 200);
         assert_eq!(fade_alpha(200, 9, 18, 18), 100);
         assert_eq!(fade_alpha(255, 0, 18, 18), 0);
+    }
+
+    #[test]
+    fn smaller_canvases_scale_padding_fit_and_shadow() {
+        let at = |size, padding_px| Compose {
+            size,
+            padding_px,
+            ..Compose::default()
+        };
+        // At 1000 nothing changes; the padding is px at 1000 and scales half up.
+        assert_eq!(at(1000, 37).padding(), 37);
+        assert_eq!(at(500, 37).padding(), 19);
+        assert_eq!(at(256, 100).padding(), 26);
+        assert_eq!(at(500, 0).fit(), 450);
+        assert_eq!(at(500, 50).fit(), 405);
+        assert_eq!(at(200, 0).fit(), 180);
+        // Out of range sizes clamp.
+        assert_eq!(at(10, 0).clamped().size, MIN_SIZE);
+        assert_eq!(at(4000, 0).clamped().size, SIZE);
+
+        let mut face = Sprite::new(30, 20);
+        face.px.fill(0xFF00_00FF);
+        let out = compose(&face, at(500, 0));
+        assert_eq!((out.w, out.h), (500, 500));
+        // 450 × 300 at (25, 100), shadow below it, edges clear.
+        let px = |x: u32, y: u32| out.px[(y * 500 + x) as usize];
+        assert_eq!(px(25, 100), 0xFF00_00FF);
+        assert_eq!(px(474, 399), 0xFF00_00FF);
+        assert!(px(250, 402) >> 24 > 0);
+        assert_eq!(px(0, 0), 0);
+        for i in 0..500 {
+            assert_eq!(px(i, 499) >> 24, 0);
+        }
     }
 }

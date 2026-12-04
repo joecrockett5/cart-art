@@ -115,7 +115,7 @@ then B's; D imports them with the signatures as they are.
 
 Where `showDirectoryPicker` exists the handle is stored on the library record and "Reopen" asks for permission
 again. A reload with the same folder (same library id = root name) restores every edit, because edits are keyed by
-library and cart id, not by file handle.
+library and cart id, not by file handle. It works off the record (Incognito) too: see D16.
 
 ## 5. Labels
 
@@ -169,7 +169,8 @@ library and cart id, not by file handle.
 4. Clip to the silhouette.
 5. Clear and glitter: flatten over interior and board with premultiplied `draw_over` (01 §2.9).
 6. Box-downscale (port of `Sprite::resized`, premultiplied) so the longer side is the fit size.
-7. Place centred on the 1000×1000 transparent canvas; add the drop shadow beneath (DECISIONS D9).
+7. Place centred on the S×S transparent canvas (S is the Size setting, 1000 by default; DECISIONS D15); add the
+   drop shadow beneath (DECISIONS D9). Padding is given in px at 1000 and scaled by S / 1000.
 8. Encode RGBA PNG with fixed settings.
 
 Thumbnails are steps 1–5 at k = 1 with the device templates; gate 1 compares the face from steps 1–4 with
@@ -216,7 +217,7 @@ Database `slot-cart-art`, version 1 (`web/src/store/schema.ts`). Any change bump
 | `edits` | `[library, id]` with id `shell:<key>` or `label:<cartId>` | `ShellEdit` or `LabelState` | store (UI actions, art) |
 | `blobs` | SHA-256 hex | `{bytes: Blob, type}` (imported, uploaded, baked, fetched images) | ingest, store |
 | `crcs` | `${path}\|${size}\|${lastModified}` | crc | ingest |
-| `settings` | `'settings'` | `Settings` | store |
+| `settings` | `'settings'` | `Settings` (merged over `DEFAULT_SETTINGS` on read, so new fields need no migration: D15) | store |
 | `artIndex` | host | index body, ETag, identity, times | art |
 | `artMisses` | `${host}\|${identity}\|${crc}` | time | art |
 
@@ -266,11 +267,12 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
   stem, system and source badges. Filter by system and text, sort by name, system or source. Selection: checkbox,
   click, Shift+click ranges, select all/none/filtered; keyboard per `.claude/rules/web.md`. A click on a card
   toggles its selection; double-click, Enter or the card's Edit button opens the editor.
-- **Editor** (one cart): a large preview of the real 1000×1000 PNG on a checkerboard; shell (shape for GB/GBC,
+- **Editor** (one cart): a large preview of the real PNG at the chosen size on a checkerboard; shell (shape for GB/GBC,
   colour picker, hex, slot's 25-colour palette in `arranged()` order (05 §3), finish); label (replace, crop with pan
   and zoom, reset to imported, fetch online, use text label, clear); reset this cart; download.
 - **Bulk edit** for a selection: shape, colour and finish. Reset all with confirmation.
-- **Settings**: fill, padding, shadow on/off and strength, art host with a Test button.
+- **Settings**: image size (`OUTPUT_SIZES`, D15), fill, padding (px at 1000), shadow on/off and strength, art host
+  with a Test button.
 - Edits re-render the thumbnail at once and the preview after a short debounce.
 - **Errors and empty states** are worded in `web/src/ui/errors.ts`, by DOMException name (Workers post
   `${name}: ${message}`). App-wide failures (IndexedDB unusable, the renderer didn't start) get one persistent

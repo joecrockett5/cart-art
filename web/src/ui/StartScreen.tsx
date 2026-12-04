@@ -77,8 +77,8 @@ export function StartScreen(p: StartScreenProps) {
     <section class="start" aria-labelledby="start-h">
       <h2 id="start-h">Make cartridge images for your ROMs</h2>
       <p class="lede">
-        Choose your SD card (or any folder of GB, GBC and GBA ROMs). Every cart gets a 1000 × 1000 transparent
-        PNG, drawn the way slot-mini draws it, with your labels and shell colours.
+        Choose your SD card (or any folder of GB, GBC and GBA ROMs). Every cart gets a transparent PNG (1000 ×
+        1000, or smaller if you choose), drawn the way slot-mini draws it, with your labels and shell colours.
       </p>
       <div class="start-actions">
         <button

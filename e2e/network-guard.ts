@@ -3,10 +3,10 @@ import { test as base, expect } from '@playwright/test';
 /**
  * The test fixtures every e2e test uses.
  *
- * - Each test runs in its own persistent profile, not Playwright's default off-the-record context: the tests'
- *   SD card lives in OPFS, and Playwright's Chromium crashes the whole browser (SIGTRAP) when an off-the-record
- *   profile reads an OPFS directory handle back from IndexedDB, which "Reopen" and every library load do. A real
- *   user's handle is a folder on disk, picked in a normal profile.
+ * - Each test runs in its own persistent profile, not Playwright's default off-the-record context: Playwright's
+ *   headless shell crashes the whole browser (SIGTRAP) when an off-the-record profile reads a directory handle back
+ *   from IndexedDB, which "Reopen" and every library load do. Full Chromium doesn't, and `private.spec.ts` checks
+ *   the app off the record with it (DECISIONS D16).
  * - Fails the test on any request that leaves the page's origin, except to hosts in `allowedHosts` (the mocked
  *   art host). See .claude/rules/web.md.
  */
