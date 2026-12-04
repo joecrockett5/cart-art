@@ -8,7 +8,7 @@ How slot cart art is put together. Read `docs/BRIEF.md` first; decisions and the
 Everything runs in the browser. ROM bytes never leave it; the only network traffic is the optional art host.
 
 ```
- <input webkitdirectory> / FSA handle
+ <input webkitdirectory> / FSA handle / dropped folder (listed first, D17)
         │ File objects
         ▼
  ┌──────────────┐ writes ┌────────────┐ reads ┌──────────────────────┐ RenderApi ┌──────────────────────┐
@@ -111,7 +111,21 @@ then B's; D imports them with the signatures as they are.
   cached in `crcs` by `${path}|${size}|${lastModified}`. `crcOf` moves one ROM to the front. The grid never waits
   for CRCs.
 
-### 4.3 Reopening
+### 4.3 Sources
+
+`web/src/ingest/source.ts` gives the scan one read-only tree (`SourceDir`) over each way a folder arrives:
+
+| Source | From | Read |
+|---|---|---|
+| `dirFromFiles` | `<input webkitdirectory>` (Firefox and Safari, or the "folder upload" link) | in the Worker |
+| `dirFromHandle` | `showDirectoryPicker`, or a folder dropped in Chromium (`getAsFileSystemHandle`) | in the Worker |
+| `dirFromEntry` / `dirFromEntries` | a dropped folder (`webkitGetAsEntry`), or several dropped items as one folder | listed on the main thread by `listForScan`, sent as a `Listing`, read in the Worker through `dirFromListing` |
+
+Firefox's folder upload gives no files when any folder in the tree can't be read, as with macOS's hidden folders on
+an SD card. The app says so and suggests a drop, which reads only the folders the scan lists (D17). A scan of `Roms/`
+or `Games/` itself sets `romsFolder`, and the UI notes that `Labels/` beside it wasn't read.
+
+### 4.4 Reopening
 
 Where `showDirectoryPicker` exists the handle is stored in the `handles` store (the library record says
 `hasHandle`) and "Reopen" asks for permission again. A reload with the same folder (same library id = root name)

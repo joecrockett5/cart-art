@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IngestEvent } from '../services';
 import type { CartArtDb } from '../store/schema';
-import { freshDb } from '../test/fs';
+import { entryOf, freshDb } from '../test/fs';
 import { createIngest } from './client';
 import type { FromWorker, ToWorker } from './protocol';
 
@@ -107,5 +107,26 @@ describe('createIngest', () => {
     await ingest.open(handle, () => {});
     await ingest.open([new File(['x'], 'a.gba')], () => {});
     expect(sent.map((m) => (m.type === 'open' ? m.remember : null))).toEqual([false, true, false]);
+  });
+
+  it('a dropped folder is listed here and sent as a listing, never remembered (DECISIONS D17)', async () => {
+    const { worker, sent } = fakeWorker((m, reply) => {
+      if (m.type === 'open') reply({ type: 'result', reqId: m.reqId, ok: true, value: 'SD' });
+    });
+    const ingest = createIngest(
+      () => worker,
+      freshDb,
+      async () => false,
+    );
+    const events: IngestEvent[] = [];
+    const card = entryOf('SD', { 'Roms/GB/T.gb': 't', 'Music/song.mp3': 'm' }, new Set(['.Trashes']));
+    expect(await ingest.openDropped([card], (e) => events.push(e))).toBe('SD');
+    expect(events[0]).toMatchObject({ type: 'progress', phase: 'list' });
+    const m = sent[0];
+    if (m?.type !== 'open' || Array.isArray(m.source) || !('kind' in m.source) || m.source.kind !== 'listing')
+      throw new Error('expected a listing');
+    expect(m.remember).toBeUndefined();
+    expect(m.source.root).toBe('SD');
+    expect(m.source.files.map((f) => f.path)).toEqual(['SD/Roms/GB/T.gb']);
   });
 });

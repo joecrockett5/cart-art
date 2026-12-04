@@ -32,6 +32,10 @@ export function createRealServices(): Services {
       render.warm();
       return opener.open(source, onEvent);
     },
+    openDropped: (entries, onEvent) => {
+      render.warm();
+      return opener.openDropped(entries, onEvent);
+    },
     reopen: (library, onEvent) => {
       render.warm();
       return opener.reopen(library, onEvent);

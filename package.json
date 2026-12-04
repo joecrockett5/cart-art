@@ -1,7 +1,7 @@
 {
   "name": "slot-cart-art",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Turn a folder of GB, GBC and GBA ROMs into slot-style cartridge images, in the browser.",
   "license": "GPL-3.0-or-later",
   "type": "module",

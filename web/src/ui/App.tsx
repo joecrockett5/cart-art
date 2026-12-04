@@ -13,6 +13,7 @@ import { Grid } from './Grid';
 import {
   ErrorBanner,
   ProgressDialog,
+  RomsFolderNotice,
   SkippedNotice,
   type ErrorAction,
   type TaskResult,
@@ -32,6 +33,8 @@ import { ART_OFF, artLine } from './artText';
 import { Ctx, FactsCache, type UiContext } from './context';
 import {
   describeError,
+  EMPTY_PICK_TEXT,
+  NOTHING_DROPPED_TEXT,
   noMatchText,
   noRomsText,
   rendererUnavailableText,
@@ -55,6 +58,18 @@ import {
 import { ThumbnailCache } from './thumbnails';
 
 type Phase = 'start' | 'ingesting' | 'library';
+
+/** What was last opened, for Retry: picked files, a handle, a library to reopen, or dropped entries. */
+type Opened = File[] | FileSystemDirectoryHandle | string | { dropped: FileSystemEntry[] };
+
+/** The parts of a dropped item we read; `getAsFileSystemHandle` is Chromium-only and not in TypeScript's DOM lib. */
+interface DropItem {
+  kind: string;
+  webkitGetAsEntry(): FileSystemEntry | null;
+  getAsFileSystemHandle?(): Promise<FileSystemHandle | null>;
+}
+
+const isFileDrag = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 const plural = (n: number, one: string, many = `${one}s`) =>
@@ -80,6 +95,10 @@ export function App({ services }: { services: Services }) {
   const [views, setViews] = useState<CartView[]>([]);
   const [skipped, setSkipped] = useState<SkippedFile[]>([]);
   const [unpaired, setUnpaired] = useState<string[]>([]);
+  /** The opened folder was the card's `Roms/` itself (its name); its `Labels/` sits beside it, unread. */
+  const [romsFolder, setRomsFolder] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const [error, setError] = useState<{ message: string; retry?: () => void; action?: ErrorAction } | null>(
     null,
   );
@@ -99,7 +118,7 @@ export function App({ services }: { services: Services }) {
   const [status, setStatus] = useState('');
   const abort = useRef<AbortController | null>(null);
   const folderInput = useRef<HTMLInputElement>(null);
-  const opened = useRef<File[] | FileSystemDirectoryHandle | string | null>(null);
+  const opened = useRef<Opened | null>(null);
 
   useEffect(() => {
     const failed = (e: unknown) => setStorageError(storageUnavailableText(e));
@@ -185,6 +204,7 @@ export function App({ services }: { services: Services }) {
               setLibraryId(e.library);
               setViews(snap.views);
               setSkipped(e.skipped);
+              setRomsFolder(e.romsFolder ? e.library : null);
               setUnpaired(snap.library.unpairedLabels ?? []);
               setSelection(EMPTY_SELECTION);
               setFocusIndex(0);
@@ -245,6 +265,10 @@ export function App({ services }: { services: Services }) {
   };
 
   const openFiles = (files: File[]) => {
+    if (files.length === 0) {
+      setError({ message: EMPTY_PICK_TEXT });
+      return;
+    }
     opened.current = files;
     const name = (files[0]?.webkitRelativePath || files[0]?.name || 'ROMs').split('/')[0] ?? 'ROMs';
     void startOpen(name, () => ingest.open(files, onEvent));
@@ -252,6 +276,13 @@ export function App({ services }: { services: Services }) {
   const openHandle = (h: FileSystemDirectoryHandle) => {
     opened.current = h;
     void startOpen(h.name, () => ingest.open(h, onEvent));
+  };
+  const openDropped = (entries: FileSystemEntry[]) => {
+    opened.current = { dropped: entries };
+    const only = entries.length === 1 ? entries[0] : undefined;
+    void startOpen(only?.isDirectory ? only.name : 'the dropped items', () =>
+      ingest.openDropped(entries, onEvent),
+    );
   };
   const reopen = (id: string) => {
     opened.current = id;
@@ -261,7 +292,48 @@ export function App({ services }: { services: Services }) {
     const o = opened.current;
     if (typeof o === 'string') reopen(o);
     else if (Array.isArray(o)) openFiles(o);
+    else if (o && 'dropped' in o) openDropped(o.dropped);
     else if (o) openHandle(o);
+  };
+
+  // ------------------------------------------------------------------ dropping a folder (DECISIONS D17)
+
+  const canDrop = phase !== 'ingesting' && !storageError && !editorId && !settingsOpen && !confirm && !task;
+  const onDragEnter = (e: DragEvent) => {
+    if (!isFileDrag(e) || !canDrop) return;
+    dragDepth.current++;
+    setDragging(true);
+  };
+  const onDragLeave = (e: DragEvent) => {
+    if (!isFileDrag(e)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragging(false);
+  };
+  const onDragOver = (e: DragEvent) => {
+    if (!isFileDrag(e)) return;
+    // Without this the browser opens the dropped file itself, leaving the app.
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = canDrop ? 'copy' : 'none';
+  };
+  const onDrop = (e: DragEvent) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (!canDrop) return;
+    // Both must be asked for now: the items are emptied once this event returns.
+    const items = [...(e.dataTransfer?.items ?? [])].filter(
+      (i) => i.kind === 'file',
+    ) as unknown as DropItem[];
+    const handle = items.length === 1 ? items[0]!.getAsFileSystemHandle?.() : undefined;
+    const entries = items.map((i) => i.webkitGetAsEntry()).filter((x): x is FileSystemEntry => x !== null);
+    void (async () => {
+      // A folder handle (Chromium) can be reopened later; entries are read the same way in every browser.
+      const h = await handle?.catch(() => null);
+      if (h?.kind === 'directory') openHandle(h as FileSystemDirectoryHandle);
+      else if (entries.length) openDropped(entries);
+      else setError({ message: NOTHING_DROPPED_TEXT });
+    })();
   };
   const openAnother = () => void pickFolder(ingest.canPickDirectory, folderInput.current, openHandle);
   const chooseAgain: ErrorAction = {
@@ -491,7 +563,19 @@ export function App({ services }: { services: Services }) {
 
   return (
     <Ctx.Provider value={ui}>
-      <div id="main-content" class={`app phase-${phase}`}>
+      <div
+        id="main-content"
+        class={`app phase-${phase}`}
+        onDragEnter={onDragEnter}
+        onDragLeave={onDragLeave}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+      >
+        {dragging && (
+          <div class="drop-overlay" aria-hidden="true">
+            <p>Drop the folder to open it</p>
+          </div>
+        )}
         <header class="app-head">
           <h1>slot cart art</h1>
           {phase === 'library' && libraryId && (
@@ -552,6 +636,7 @@ export function App({ services }: { services: Services }) {
           {phase === 'ingesting' && <IngestView name={opening} progress={progress} />}
           {phase === 'library' && (
             <div class="library">
+              {romsFolder && <RomsFolderNotice folder={romsFolder} onDismiss={() => setRomsFolder(null)} />}
               <SkippedNotice
                 skipped={skipped}
                 unpaired={unpaired}

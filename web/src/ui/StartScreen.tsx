@@ -45,7 +45,8 @@ export function FolderInput({
         const input = e.currentTarget as HTMLInputElement;
         const files = [...(input.files ?? [])];
         input.value = '';
-        if (files.length) onFiles(files);
+        // No files is still an answer: Firefox and Safari give none for a folder they couldn't read whole (D17).
+        onFiles(files);
       }}
     />
   );
@@ -95,6 +96,7 @@ export function StartScreen(p: StartScreenProps) {
         )}
         <FolderInput onFiles={p.onFiles} inputRef={input} />
       </div>
+      <p class="hint">Or drag the SD card, or a folder of ROMs, onto this page.</p>
       {p.canPickDirectory && (
         <p class="hint">
           <button type="button" class="link" onClick={() => input.current?.click()}>

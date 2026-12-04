@@ -6,6 +6,8 @@ import { openCartArtDb } from '../store/schema';
 import type { CartArtDb } from '../store/schema';
 import { looksPrivate } from './privacy';
 import type { FromWorker, ToWorker } from './protocol';
+import { listForScan } from './scan';
+import { dirFromEntries, dirFromEntry } from './source';
 
 /** The parts of the File System Access permission API we use (not in TypeScript's DOM lib here). */
 interface PermissionHandle {
@@ -113,6 +115,17 @@ export function createIngest(
       if (!(await ensureReadPermission(handle))) return false;
       await open(handle, onEvent);
       return true;
+    },
+
+    async openDropped(entries, onEvent) {
+      // Entries can't be sent to a Worker: list what the scan needs here (folder listings only, no file reads).
+      const only = entries.length === 1 ? entries[0] : undefined;
+      const root = only?.isDirectory
+        ? dirFromEntry(only as FileSystemDirectoryEntry)
+        : dirFromEntries(entries);
+      onEvent({ type: 'progress', phase: 'list', done: 0, total: 0 });
+      const listing = await listForScan(root);
+      return call<LibraryId>({ type: 'open', source: listing }, onEvent);
     },
 
     crcOf(library, cartId) {

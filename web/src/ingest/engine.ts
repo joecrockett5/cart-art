@@ -265,7 +265,13 @@ export class IngestEngine {
     await Promise.all(writes);
     await tx.done;
 
-    emit({ type: 'ready', library, carts: roms.length, skipped: record.skipped });
+    emit({
+      type: 'ready',
+      library,
+      carts: roms.length,
+      skipped: record.skipped,
+      ...(found.romsFolder ? { romsFolder: true } : {}),
+    });
 
     // Background CRCs for every cart the cache did not know.
     const session = this.newSession(library, emit);
