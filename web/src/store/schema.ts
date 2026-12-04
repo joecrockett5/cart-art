@@ -2,12 +2,12 @@
 // types and ask for changes in their hand-back. Any change bumps DB_VERSION and adds an upgrade step that migrates
 // old data (.claude/rules/web.md).
 
-import type { DBSchema, IDBPDatabase } from 'idb';
+import type { DBSchema, IDBPDatabase, IDBPTransaction, StoreNames } from 'idb';
 import { openDB } from 'idb';
 import type { BlobRef, LabelState, RomInfo, Settings, ShellEdit, SkippedFile } from '../types';
 
 export const DB_NAME = 'slot-cart-art';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 /** The opened root's name (first path segment of `webkitRelativePath`, or the directory handle's name). */
 export type LibraryId = string;
@@ -24,9 +24,16 @@ export interface LibraryRecord {
   skipped: SkippedFile[];
   /** `Labels/<SYS>/*.png` files that pair with no ROM (e.g. an NFD name beside an NFC ROM), sorted paths. */
   unpairedLabels?: string[];
-  /** `FileSystemDirectoryHandle` where FSA exists, so the folder can be reopened (brief §5.1). */
-  handle?: unknown;
+  /**
+   * A `FileSystemDirectoryHandle` for this library is in the `handles` store, so the folder can be reopened (brief
+   * §5.1). The handle itself is kept out of this record: reading one back off the record (Incognito) crashes
+   * Chromium, so only "Reopen" reads it (DECISIONS D16).
+   */
+  hasHandle?: boolean;
 }
+
+/** A v1 library record, which held the handle itself (moved to `handles` in v2). */
+type LibraryRecordV1 = LibraryRecord & { handle?: unknown };
 
 export interface CartRecord extends RomInfo {
   library: LibraryId;
@@ -88,6 +95,8 @@ export interface ArtMissRecord {
 
 export interface CartArtDB extends DBSchema {
   libraries: { key: LibraryId; value: LibraryRecord };
+  /** The `FileSystemDirectoryHandle` of a library, by library id (v2). */
+  handles: { key: LibraryId; value: unknown };
   carts: { key: [LibraryId, string]; value: CartRecord; indexes: { byLibrary: LibraryId } };
   importedLabels: {
     key: [LibraryId, string];
@@ -104,9 +113,25 @@ export interface CartArtDB extends DBSchema {
 
 export type CartArtDb = IDBPDatabase<CartArtDB>;
 
+/** v1 → v2: each library's handle goes to `handles`, and the record keeps `hasHandle`. */
+async function moveHandles(
+  tx: IDBPTransaction<CartArtDB, StoreNames<CartArtDB>[], 'versionchange'>,
+): Promise<void> {
+  const handles = tx.objectStore('handles');
+  let cursor = await tx.objectStore('libraries').openCursor();
+  while (cursor) {
+    const { handle, ...rest } = cursor.value as LibraryRecordV1;
+    if (handle !== undefined) {
+      await handles.put(handle, rest.id);
+      await cursor.update({ ...rest, hasHandle: true });
+    }
+    cursor = await cursor.continue();
+  }
+}
+
 export function openCartArtDb(name = DB_NAME): Promise<CartArtDb> {
   return openDB<CartArtDB>(name, DB_VERSION, {
-    upgrade(db, oldVersion) {
+    async upgrade(db, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         db.createObjectStore('libraries', { keyPath: 'id' });
         db.createObjectStore('carts', { keyPath: ['library', 'id'] }).createIndex('byLibrary', 'library');
@@ -121,7 +146,12 @@ export function openCartArtDb(name = DB_NAME): Promise<CartArtDb> {
         db.createObjectStore('artIndex', { keyPath: 'host' });
         db.createObjectStore('artMisses', { keyPath: 'id' });
       }
-      // Future versions: `if (oldVersion < 2) { ...migrate... }` — never drop user data silently.
+      if (oldVersion < 2) {
+        // v2: the folder handle moves out of the library record into its own store (DECISIONS D16).
+        db.createObjectStore('handles');
+        if (oldVersion >= 1) await moveHandles(transaction);
+      }
+      // Future versions: `if (oldVersion < 3) { ...migrate... }` — never drop user data silently.
     },
   });
 }

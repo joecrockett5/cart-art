@@ -100,7 +100,8 @@ export class IngestEngine {
 
   /**
    * Open a folder: everything up to `ready` is awaited; CRCs then continue in the background (see `whenIdle`).
-   * `handle` (a `FileSystemDirectoryHandle`) is stored on the library record for "reopen".
+   * `handle` (a `FileSystemDirectoryHandle`) is stored in `handles` for "reopen"; the caller leaves it out in a
+   * private window (DECISIONS D16).
    */
   async open(root: SourceDir, emit: (e: IngestEvent) => void, handle?: unknown): Promise<LibraryId> {
     await this.stop();
@@ -235,8 +236,8 @@ export class IngestEngine {
     }
     record.skipped = skipped.sort((a, b) => compareCodePoints(a.path, b.path));
 
-    // One transaction: the library, its carts (CRCs from the cache) and its imported labels.
-    const tx = db.transaction(['libraries', 'carts', 'importedLabels', 'crcs'], 'readwrite');
+    // One transaction: the library, its handle, its carts (CRCs from the cache) and its imported labels.
+    const tx = db.transaction(['libraries', 'handles', 'carts', 'importedLabels', 'crcs'], 'readwrite');
     const libraries = tx.objectStore('libraries');
     const carts = tx.objectStore('carts');
     const labels = tx.objectStore('importedLabels');
@@ -245,10 +246,12 @@ export class IngestEngine {
       libraries.get(library),
       Promise.all(roms.map((r) => crcs.get(crcCacheKey(r.info.path, r.info.size, r.info.lastModified)))),
     ]);
-    const stored = handle ?? prev?.handle;
-    if (stored !== undefined) record.handle = stored;
+    // A new handle replaces the stored one; an open without one (folder upload) keeps it. The old handle is never
+    // read here (see LibraryRecord.hasHandle).
+    if (handle !== undefined || prev?.hasHandle) record.hasHandle = true;
     const writes: Promise<unknown>[] = [
       libraries.put(record),
+      ...(handle !== undefined ? [tx.objectStore('handles').put(handle, library)] : []),
       carts.delete(libraryRange(library)),
       labels.delete(libraryRange(library)),
     ];

@@ -171,6 +171,85 @@ fn the_1000px_output_boxes_down_to_the_device_faces() {
     );
 }
 
+/// The smaller sizes the app offers (`OUTPUT_SIZES` in web/src/types.ts, DECISIONS D15).
+const SMALLER_SIZES: [u32; 7] = [800, 600, 512, 400, 300, 256, 200];
+/// Set from the first measurement: worst mean ΔE 0.418, worst mean |Δα| 0.110, about 1.8× headroom.
+const SMALL_MAX_MEAN_DE: f64 = 0.75;
+const SMALL_MAX_MEAN_DA: f64 = 0.2;
+
+/// D15: the cart drawn at a smaller size S (default fill, no shadow) is close to the cart in the 1000 px image
+/// box-downscaled to the same rectangle. Each cart is cropped to its fitted rectangle first, so the comparison
+/// doesn't count the half-pixel by which centring differs between sizes. Premultiplied, over pixels where either
+/// alpha > 0. The shadow only scales with F (unit tests in `compose`).
+#[test]
+fn smaller_sizes_match_the_1000px_image_boxed_down() {
+    let crop = |s: &Sprite, size: u32, w: u32, h: u32| -> Sprite {
+        let (x0, y0) = ((size - w) / 2, (size - h) / 2);
+        let mut out = Sprite::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                out.px[(y * w + x) as usize] = s.px[((y0 + y) * size + x0 + x) as usize];
+            }
+        }
+        out
+    };
+    let floats = |s: &Sprite| -> Vec<[f64; 4]> {
+        s.px.iter()
+            .map(|&p| {
+                [p >> 16 & 0xFF, p >> 8 & 0xFF, p & 0xFF, p >> 24].map(|v| f64::from(v) / 255.0)
+            })
+            .collect()
+    };
+    let big_settings = Compose {
+        shadow: false,
+        ..Compose::default()
+    };
+    let mut failures = Vec::new();
+    let mut worst = Score::default();
+    for f in fixtures::all() {
+        let built = f.build();
+        let spec = f.spec(&built);
+        let face = spec.flat_sprite(templates::hires());
+        let (bw, bh) = compose::fitted(face.w, face.h, big_settings.fit());
+        let big = crop(
+            &compose::compose(&face, big_settings),
+            compose::SIZE,
+            bw,
+            bh,
+        );
+        for size in SMALLER_SIZES {
+            let settings = Compose {
+                size,
+                ..big_settings
+            };
+            let out = compose::compose(&face, settings);
+            assert_eq!((out.w, out.h), (size, size), "{} at {size}", f.name);
+            let (w, h) = compose::fitted(face.w, face.h, settings.fit());
+            let s = metrics::compare(
+                &floats(&crop(&out, size, w, h)),
+                &floats(&big.resized(w, h)),
+            );
+            worst.mean_de = worst.mean_de.max(s.mean_de);
+            worst.max_de = worst.max_de.max(s.max_de);
+            worst.mean_da = worst.mean_da.max(s.mean_da);
+            worst.max_channel = worst.max_channel.max(s.max_channel);
+            worst.p99_channel = worst.p99_channel.max(s.p99_channel);
+            if s.mean_de >= SMALL_MAX_MEAN_DE || s.mean_da >= SMALL_MAX_MEAN_DA {
+                failures.push(format!("{} at {size}: {s:?}", f.name));
+            }
+        }
+    }
+    println!(
+        "smaller sizes worst: mean ΔE {:.3}, max ΔE {:.2}, mean |Δα| {:.3}, max channel {:.1}, p99 {:.1}",
+        worst.mean_de, worst.max_de, worst.mean_da, worst.max_channel, worst.p99_channel
+    );
+    assert!(
+        failures.is_empty(),
+        "smaller sizes:\n{}",
+        failures.join("\n")
+    );
+}
+
 /// Sharma, Wu and Dalal's CIEDE2000 test data, pairs 1, 7, 17 and 25, and the colour pipeline's identities.
 #[test]
 fn the_metric_is_ciede2000() {

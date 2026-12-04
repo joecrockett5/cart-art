@@ -1,8 +1,8 @@
-// The large live preview of the real 1000×1000 output on a checkerboard (brief §5.3), re-rendered after a short
-// debounce whenever the cart or the settings change.
+// The large live preview of the real PNG at the chosen size (1000×1000 by default) on a checkerboard
+// (brief §5.3), re-rendered after a short debounce whenever the cart or the settings change.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CartView, Settings } from '../types';
+import { outputSize, type CartView, type Settings } from '../types';
 import { useUi } from './context';
 import { lookKey, specOf } from './labels';
 
@@ -15,6 +15,7 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
   const [error, setError] = useState<string | null>(null);
   const urlRef = useRef<string | null>(null);
   const key = `${lookKey(view)}|${JSON.stringify(settings)}`;
+  const size = outputSize(settings.sizePx);
 
   useEffect(() => {
     let live = true;
@@ -53,9 +54,9 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
         {url && (
           <img
             src={url}
-            width={1000}
-            height={1000}
-            alt={`Preview of ${view.rom.stem} as a 1000 × 1000 PNG`}
+            width={size}
+            height={size}
+            alt={`Preview of ${view.rom.stem} as a ${size} × ${size} PNG`}
           />
         )}
         {busy && (
@@ -70,7 +71,7 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
             the page if it keeps failing.
           </span>
         ) : (
-          '1000 × 1000 PNG, transparent background'
+          `${size} × ${size} PNG, transparent background`
         )}
       </figcaption>
     </figure>

@@ -120,6 +120,38 @@ test('downloads one cart as a 1000×1000 RGBA PNG', async ({ page }) => {
   expect(pngInfo(await bytes(download))).toEqual({ width: 1000, height: 1000, colourType: 6 });
 });
 
+test('a smaller image size applies to the preview, the PNG and the zip, and is remembered', async ({
+  page,
+}) => {
+  await openCard(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByLabel('Image size').selectOption('256');
+  await settings.getByRole('button', { name: 'Save' }).click();
+  await expect(settings).toHaveCount(0);
+
+  const dialog = await openEditor(page, 'Épsilon Colour');
+  await expect(dialog.getByText('256 × 256 PNG, transparent background')).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download PNG' }).click(),
+  ]);
+  expect(pngInfo(await bytes(download))).toEqual({ width: 256, height: 256, colourType: 6 });
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Select all' }).click();
+  const [zip] = await Promise.all([
+    page.waitForEvent('download', { timeout: 120_000 }),
+    page.getByRole('button', { name: `Download ${CART_COUNT} PNGs` }).click(),
+  ]);
+  for (const e of readZip(await bytes(zip)))
+    expect(pngInfo(e.data), e.name).toEqual({ width: 256, height: 256, colourType: 6 });
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('dialog', { name: 'Settings' }).getByLabel('Image size')).toHaveValue('256');
+});
+
 test('downloads the selection as a zip with GBA/, GB/ and GBC/ folders', async ({ page }) => {
   const sd = await openCard(page);
   await page.getByRole('button', { name: 'Select all' }).click();

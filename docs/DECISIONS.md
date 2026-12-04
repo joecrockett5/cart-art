@@ -34,7 +34,7 @@ Dated, ADR-style. Newest last. The brief's §4 decisions are fixed and are not r
 Writing `Labels/` directly to the card through the File System Access API (`showDirectoryPicker` with
 `readwrite`) is a possible later addition (brief §9). Not built; the `Labels/` zip is the write-back path.
 
-## 2026-12-03 — D5. High-resolution shells: crisp vector masks + resampled painted art (provisional)
+## 2026-12-03 — D5. High-resolution shells: crisp vector masks + resampled painted art
 
 - **Context:** Brief §5.6 assumes slot's SVGs are the masters of every device template. Research
   (`docs/research/02-vector-masters.md` §0, §4.3) found, and the lead confirmed in
@@ -52,8 +52,9 @@ Writing `Labels/` directly to the card through the File System Access API (`show
   a higher-resolution painted set from (A) or (D) replaces B without touching the composition.
 - **Scale:** k = 3 (GBA 1080×636, GB/GBC 936×1011): the smallest integer scale that puts every longer side ≥ 1000 px
   and keeps slot-mini's integer constants exact.
-- **Open for the maintainer:** ask slot's artist for source files (A), or commission (D). Until then the lettering at
-  1000 px is softer than vector art would be.
+- **Accepted (2026-12-04):** the maintainer accepted B as it is, so it is no longer provisional and nothing is
+  pending. The lettering at 1000 px stays softer than vector art would be. A higher-resolution painted set from (A)
+  or (D) can still replace it later without touching the composition.
 
 ## 2026-12-03 — D6. Labels: the stored bytes are canonical; bakes use the exact well aspect
 
@@ -108,7 +109,8 @@ Writing `Labels/` directly to the card through the File System Access API (`show
   carts (GB and GBA shadows would differ). At fill 100 the cart itself touches the edges, as the user chose.
   Known trade-off (golden reviewer, Phase 4): at high fill and high strength (e.g. a portrait cart at fill 95–97,
   strength 100) the shadow is still at alpha 130–180 where the fade starts, so the last ~20 px read as a steeper
-  vignette rather than a natural tail. Nothing is clipped; at the defaults the falloff is smooth.
+  vignette rather than a natural tail. Nothing is clipped; at the defaults the falloff is smooth. The maintainer
+  accepted this trade-off on 2026-12-04; the fade stays as it is.
 
 ## 2026-12-03 — D10. Online labels are off until a host is configured
 
@@ -118,6 +120,9 @@ Writing `Labels/` directly to the card through the File System Access API (`show
 - **Decision:** the art host setting defaults to the build-time `VITE_ART_HOST`, which is unset, so online labels
   are off and the UI explains how to set a host. `proxy/` is documented for self-hosting. Fetches happen only on
   explicit actions. The maintainer can set `VITE_ART_HOST` in `pages.yml` once a proxy is hosted.
+- **Confirmed (2026-12-04):** the maintainer chose to leave online labels off on the public site. Nobody asks slot's
+  maintainer for CORS access, and there is no public proxy. Users who want online labels host `proxy/` themselves
+  and enter its URL in Settings.
 
 ## 2026-12-03 — D11. Platform comes from the folder; plain folders use the extension
 
@@ -141,3 +146,51 @@ Writing `Labels/` directly to the card through the File System Access API (`show
 - The proxy's code is type-checked and tested with the web app (root `tsconfig`, Vitest). Deploying it needs
   `wrangler`, which `proxy/README.md` runs through `npx wrangler …`. Adding it as a devDependency would put a large
   tree in the lockfile that CI and the site never use, so there is none. Revisit if the proxy grows dependencies.
+
+## 2026-12-04 — D15. Output sizes
+
+- **Context:** the maintainer asked for smaller images as well as 1000 px, either as a slider or as fixed sizes.
+- **Decision:** a **Size** setting with fixed square sizes **1000, 800, 600, 512, 400, 300, 256, 200** px
+  (`OUTPUT_SIZES` in `web/src/types.ts`; default 1000). Fixed sizes rather than a slider: frontends ask for
+  particular sizes, and a short list is easier to choose from and to test. Any other value, whether stored or sent,
+  snaps to the nearest listed size (`outputSize`). The renderer accepts any S from 64 to 1000 (`Compose::size`,
+  clamped).
+- **Drawn directly at S:** the face is box-downscaled once from k = 3 to `F = round(fill/100 × (S − 2p))`. This is
+  never an upscale, and there is no second resample of the 1000 px image. The shadow's offset and σ follow F, as in
+  D9, so they scale too. Padding is entered as **px at 1000** and drawn as `p = round(padding × S / 1000)`, so a
+  setting looks the same at every size. At S = 1000 every formula is unchanged, so the 1000 px output, the goldens
+  and the gates are byte-identical.
+- **Scope:** single PNGs, the carts zip and the editor preview. The `Labels/` export (device labels) is unchanged.
+  Thumbnails stay at device scale (D12).
+- **Storage:** `sizePx` is a new field of the `settings` record. The record is read merged over
+  `DEFAULT_SETTINGS`, so older records come back at 1000 px. This adds a field without changing any store or key,
+  so the IndexedDB version stays at 1 and there is no migration step.
+- **Check:** `smaller_sizes_match_the_1000px_image_boxed_down` (`crates/cart-render/tests/scale.rs`) renders every
+  smaller size and compares each cart's fitted rectangle with the 1000 px rectangle box-resized to the same size.
+  The rectangles are compared rather than the whole canvas because centring at S and at 1000 differ by up to half
+  a pixel. The first measurement gave worst mean CIEDE2000 0.418 and worst mean |Δα| 0.110. The thresholds are set
+  at 0.75 and 0.2, about 1.8× headroom.
+
+## 2026-12-04 — D16. "Reopen" in a private window
+
+- **Question:** e2e tests run in persistent profiles because Playwright's Chromium crashed reading a stored OPFS
+  directory handle off the record. Would an Incognito window crash too?
+- **Finding:** yes, in stock Chromium builds. Chrome for Testing 153, the headless shell and the full build alike,
+  dies (SIGTRAP, the whole browser) when an off-the-record profile *reads* any `FileSystemDirectoryHandle` back
+  from IndexedDB: an OPFS handle, or a real folder on disk (dropped through CDP, since `showDirectoryPicker` can't
+  be driven headless). Writing the handle and a `postMessage` of it are fine. The app read the library record, which
+  held the handle, on every library load, so a private window could crash the first time it opened a folder. (An
+  earlier check found full Chromium safe; that was a locally patched build, and CI's stock build crashed.)
+- **Decision (maintainer: hide Reopen in private windows), two layers:**
+  1. IndexedDB v2 keeps handles in their own `handles` store; the library record only says `hasHandle`. Only
+     "Reopen" reads a handle, so loading a library never can crash. v1 records are migrated.
+  2. When the window looks private, opening a folder doesn't store its handle, so "Reopen" isn't offered and the
+     user picks the folder again. Browsers hide private mode, so this is a heuristic (`web/src/ingest/privacy.ts`,
+     as in the detectIncognito library): Chromium gives an off-the-record profile a quota tied to memory (3 GiB on a
+     16 GB machine) and a normal profile a fixed 10 GiB, so a quota under twice the JS heap limit reads as private.
+     A normal window taken for private only loses "Reopen"; a private one taken for normal crashes only if the user
+     clicks "Reopen" in that same private session.
+- **Tests:** `e2e/private.spec.ts` runs off the record in Playwright's stock browser, with the quota stubbed:
+  looking private, the card opens and after a reload "Reopen" isn't offered; looking normal, the reload loads the
+  start screen with "Reopen" shown (it isn't clicked: that crashes this browser, as checked by hand). Unit tests
+  cover the heuristic, the `remember` flag and the v1 → v2 migration.

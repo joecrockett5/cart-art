@@ -1,7 +1,7 @@
 # slot cart art
 
-Turn a folder of Game Boy, Game Boy Color and Game Boy Advance ROMs into **1000×1000 transparent PNG cartridge
-images**, drawn exactly like the carts in [slot](https://github.com/BrandonKowalski/slot) and
+Turn a folder of Game Boy, Game Boy Color and Game Boy Advance ROMs into **transparent PNG cartridge images** (1000×1000, or
+smaller if you choose), drawn exactly like the carts in [slot](https://github.com/BrandonKowalski/slot) and
 [slot-mini](https://github.com/joecrockett5/slot-mini), for emulator frontends that accept custom art.
 
 **Use it:** <https://joecrockett5.github.io/cart-art/>. It runs entirely in your browser; there is nothing to
@@ -31,7 +31,7 @@ install.
   - a `Labels/` zip in slot's format (label PNGs plus `cart_shell.txt`) to merge back into the SD card, so the
     device shows your edits too.
 - **Remembers your work.** Edits, uploaded labels and settings are kept in the browser (IndexedDB). In Chrome and
-  Edge the last folder can be reopened without picking it again.
+  Edge the last folder can be reopened without picking it again (not in a private window, where you pick it again).
 
 ![The editor: a live 1000×1000 preview beside the shell and label controls](docs/screenshots/editor.png)
 
@@ -57,8 +57,10 @@ The screenshots use the synthetic ROMs and generated labels from the test suite.
    **Export Labels/ zip…** to take your labels and shells back to the device: unzip it into the card's root and
    merge it with the `Labels/` folder already there (don't replace the folder).
 
-**Settings** set the output: how much of the image the cart fills, padding, and the drop shadow. Every PNG is
-1000×1000 with a transparent background and the cart centred.
+**Settings** set the output: the image size (1000, 800, 600, 512, 400, 300, 256 or 200 px square), how much of the
+image the cart fills, padding, and the drop shadow. Every PNG is square with a transparent background and the cart
+centred; the cart is drawn directly at the size you choose, so it looks the same at every size. The `Labels/` export
+is not affected.
 
 **Keyboard:** arrow keys move through the grid, Space selects, Shift+Space selects a range, Enter opens the editor,
 Ctrl/Cmd+A selects everything, and Escape closes dialogs.

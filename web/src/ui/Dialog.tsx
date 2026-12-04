@@ -95,8 +95,9 @@ export function Dialog(props: DialogProps) {
   }, [top]);
 
   // Keys are handled on the document so Escape and the Tab trap still work when focus has fallen to <body>
-  // (e.g. after the focused control was removed).
-  useEffect(() => {
+  // (e.g. after the focused control was removed). A layout effect, so the listener is there as soon as the dialog
+  // is: a plain effect waits for the next paint, and an Escape pressed before it was lost.
+  useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== me.current || e.defaultPrevented) return;
       const root = ref.current;

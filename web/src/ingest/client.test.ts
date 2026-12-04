@@ -75,10 +75,9 @@ describe('createIngest', () => {
       requestPermission: async () => (asked.push('request'), 'granted'),
     };
     // A real FileSystemDirectoryHandle is structured-cloneable; this stand-in (with functions) is not, so the
-    // database is stubbed to the one read `reopen` makes.
-    const rec = { id: 'L', layout: 'plain', openedAt: 1, skipped: [], handle };
+    // database is stubbed to the one read `reopen` makes: the handles store (never the library record).
     const db = {
-      get: async (_store: string, id: string) => (id === 'L' ? rec : undefined),
+      get: async (store: string, id: string) => (store === 'handles' && id === 'L' ? handle : undefined),
     } as unknown as CartArtDb;
     const { worker, sent } = fakeWorker((m, reply) => {
       if (m.type === 'open') reply({ type: 'result', reqId: m.reqId, ok: true, value: 'L' });
@@ -89,6 +88,24 @@ describe('createIngest', () => {
     );
     expect(await ingest.reopen('L', () => {})).toBe(true);
     expect(asked).toEqual(['query', 'request']);
-    expect(sent[0]?.type).toBe('open');
+    expect(sent[0]).toMatchObject({ type: 'open', remember: true });
+  });
+
+  it('a directory opened in a window that looks private is not remembered (DECISIONS D16)', async () => {
+    const handle = { kind: 'directory', name: 'L' } as unknown as FileSystemDirectoryHandle;
+    const { worker, sent } = fakeWorker((m, reply) => {
+      if (m.type === 'open') reply({ type: 'result', reqId: m.reqId, ok: true, value: 'L' });
+    });
+    let priv = true;
+    const ingest = createIngest(
+      () => worker,
+      freshDb,
+      async () => priv,
+    );
+    await ingest.open(handle, () => {});
+    priv = false;
+    await ingest.open(handle, () => {});
+    await ingest.open([new File(['x'], 'a.gba')], () => {});
+    expect(sent.map((m) => (m.type === 'open' ? m.remember : null))).toEqual([false, true, false]);
   });
 });

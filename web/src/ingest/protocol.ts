@@ -3,7 +3,8 @@
 import type { IngestEvent, LibraryId } from '../services';
 
 export type ToWorker =
-  | { type: 'open'; reqId: number; source: File[] | FileSystemDirectoryHandle }
+  /** `remember`: store the directory handle for "Reopen" (false in a private window, DECISIONS D16). */
+  | { type: 'open'; reqId: number; source: File[] | FileSystemDirectoryHandle; remember?: boolean }
   | { type: 'crcOf'; reqId: number; library: LibraryId; cartId: string };
 
 export type FromWorker =

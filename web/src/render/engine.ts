@@ -2,7 +2,7 @@
 // `npm run wasm`). Bytes cross as Uint8Arrays; structured arguments and results cross as JSON strings.
 
 import init, * as wasm from './pkg/cart_render_wasm.js';
-import type { Crop, Settings, System } from '../types';
+import { outputSize, type Crop, type Settings, type System } from '../types';
 import type { ArtKind, CartSpec, HeaderFacts, LabelProbe, RenderEngine, Rgba } from './api';
 
 /** The `cart_render::API_VERSION` this file was written for. */
@@ -33,7 +33,7 @@ function rgba(p: wasm.Pixels): Rgba {
 
 function settingsJson(s: Settings): string {
   const { fillPercent, paddingPx, shadow, shadowStrength } = s;
-  return JSON.stringify({ fillPercent, paddingPx, shadow, shadowStrength });
+  return JSON.stringify({ sizePx: outputSize(s.sizePx), fillPercent, paddingPx, shadow, shadowStrength });
 }
 
 /** The engine over an already initialised WASM module (`init` or `initSync` from ./pkg). */

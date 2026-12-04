@@ -86,12 +86,14 @@ pub fn thumbnail(spec: &CartSpec) -> CartFace {
     spec.flat(templates::device())
 }
 
-/// The 1000 × 1000 output, straight RGBA: the k = 3 flattened face fitted, centred and shadowed (steps 6–7).
+/// The S × S output (1000 × 1000 by default), straight RGBA: the k = 3 flattened face fitted, centred and
+/// shadowed (steps 6–7).
 pub fn render_rgba(spec: &CartSpec, settings: Compose) -> Vec<u8> {
     compose::compose(&spec.flat_sprite(templates::hires()), settings).to_rgba()
 }
 
-/// The 1000 × 1000 PNG (`RenderApi.png`, step 8).
+/// The S × S PNG (`RenderApi.png`, step 8), S = `settings.size` clamped.
 pub fn render_png(spec: &CartSpec, settings: Compose) -> Vec<u8> {
-    compose::encode_png(&render_rgba(spec, settings), compose::SIZE, compose::SIZE)
+    let size = settings.clamped().size;
+    compose::encode_png(&render_rgba(spec, settings), size, size)
 }

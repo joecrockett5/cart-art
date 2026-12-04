@@ -1,9 +1,9 @@
-// Settings (brief §4.4, §5.4): output fill, padding and shadow; the art host with a Test button (DECISIONS D10).
+// Settings (brief §4.4, §5.4): output size (DECISIONS D15), fill, padding and shadow; the art host with a Test button (DECISIONS D10).
 
 import { useState } from 'preact/hooks';
 import type { ArtApi, ArtStatus } from '../services';
 import type { Settings } from '../types';
-import { DEFAULT_SETTINGS } from '../types';
+import { DEFAULT_SETTINGS, OUTPUT_SIZES, outputSize } from '../types';
 import { Dialog } from './Dialog';
 import { artLine, normaliseHost } from './artText';
 import { describeError } from './errors';
@@ -121,7 +121,26 @@ export function SettingsDialog(p: SettingsDialogProps) {
       <form onSubmit={save}>
         <fieldset>
           <legend>Output image</legend>
-          <p class="hint">Every PNG is 1000 × 1000 with a transparent background.</p>
+          <div class="field">
+            <label for="set-size">Image size</label>
+            <select
+              id="set-size"
+              value={String(draft.sizePx)}
+              aria-describedby="set-size-note"
+              onChange={(e) =>
+                set({ sizePx: outputSize(Number((e.currentTarget as HTMLSelectElement).value)) })
+              }
+            >
+              {OUTPUT_SIZES.map((n) => (
+                <option key={n} value={String(n)}>
+                  {n} × {n} px{n === DEFAULT_SETTINGS.sizePx ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
+            <p id="set-size-note" class="hint">
+              Every PNG is square with a transparent background. The cart looks the same at every size.
+            </p>
+          </div>
           <NumberRange
             id="set-fill"
             label="Cart size"
@@ -133,7 +152,7 @@ export function SettingsDialog(p: SettingsDialogProps) {
           />
           <NumberRange
             id="set-pad"
-            label="Padding"
+            label="Padding (at 1000 px)"
             unit=" px"
             min={0}
             max={200}

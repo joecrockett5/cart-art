@@ -60,7 +60,7 @@ pub fn thumbnail(spec: &str, header: &[u8], art: &[u8]) -> Result<Pixels, JsErro
     thumbnail_of(spec, header, art).map_err(js)
 }
 
-/// `RenderEngine.png`: the 1000 × 1000 PNG. `settings` is the `Settings` JSON (`artHost` is ignored).
+/// `RenderEngine.png`: the `sizePx` × `sizePx` PNG (1000 when absent). `settings` is the `Settings` JSON (`artHost` is ignored).
 #[wasm_bindgen]
 pub fn png(spec: &str, header: &[u8], art: &[u8], settings: &str) -> Result<Vec<u8>, JsError> {
     png_of(spec, header, art, settings).map_err(js)
@@ -123,6 +123,7 @@ struct ShellJson {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingsJson {
+    size_px: Option<f64>,
     fill_percent: Option<f64>,
     padding_px: Option<f64>,
     shadow: Option<bool>,
@@ -240,6 +241,7 @@ fn settings_of(json: &str) -> Result<Compose, String> {
     let s: SettingsJson = parse("settings", json)?;
     let d = Compose::default();
     Ok(Compose {
+        size: whole(s.size_px, d.size, u32::MAX).max(1),
         fill_percent: s.fill_percent.unwrap_or(d.fill_percent),
         padding_px: whole(s.padding_px, d.padding_px, 200),
         shadow: s.shadow.unwrap_or(d.shadow),
@@ -365,6 +367,7 @@ mod tests {
         assert_eq!(
             s,
             Compose {
+                size: 1000,
                 fill_percent: 100.0,
                 padding_px: 0,
                 shadow: false,
@@ -372,6 +375,9 @@ mod tests {
             }
         );
         assert_eq!(settings_of("{}").unwrap(), Compose::default());
+        assert_eq!(settings_of(r#"{"sizePx":512}"#).unwrap().size, 512);
+        assert_eq!(settings_of(r#"{"sizePx":4096}"#).unwrap().size, 1000);
+        assert_eq!(settings_of(r#"{"sizePx":-5}"#).unwrap().size, 64);
         assert_eq!(settings_of(r#"{"paddingPx":999}"#).unwrap().padding_px, 200);
         assert!(settings_of("[").is_err());
     }
@@ -424,6 +430,14 @@ mod tests {
         .unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert_eq!(&png[16..24], &[0, 0, 3, 0xe8, 0, 0, 3, 0xe8]);
+        let small = png_of(
+            r#"{"system":"GBA","stem":"Synthetic","label":"none"}"#,
+            &[],
+            &[],
+            r#"{"sizePx":256,"fillPercent":90,"paddingPx":0,"shadow":true,"shadowStrength":40}"#,
+        )
+        .unwrap();
+        assert_eq!(&small[16..24], &[0, 0, 1, 0, 0, 0, 1, 0]);
     }
 
     #[test]

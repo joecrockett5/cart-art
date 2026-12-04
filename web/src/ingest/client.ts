@@ -4,6 +4,7 @@
 import type { IngestApi, IngestEvent, LibraryId } from '../services';
 import { openCartArtDb } from '../store/schema';
 import type { CartArtDb } from '../store/schema';
+import { looksPrivate } from './privacy';
 import type { FromWorker, ToWorker } from './protocol';
 
 /** The parts of the File System Access permission API we use (not in TypeScript's DOM lib here). */
@@ -43,6 +44,7 @@ interface Pending {
 export function createIngest(
   makeWorker: () => Worker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
   db: () => Promise<CartArtDb> = openCartArtDb,
+  isPrivate: () => Promise<boolean> = looksPrivate,
 ): IngestApi {
   let worker: Worker | undefined;
   let nextId = 1;
@@ -95,15 +97,18 @@ export function createIngest(
     });
   };
 
-  const open = (source: File[] | FileSystemDirectoryHandle, onEvent: (e: IngestEvent) => void) =>
-    call<LibraryId>({ type: 'open', source }, onEvent);
+  // A handle is remembered for "Reopen" unless the window looks private (DECISIONS D16).
+  const open = async (source: File[] | FileSystemDirectoryHandle, onEvent: (e: IngestEvent) => void) => {
+    const remember = !Array.isArray(source) && !(await isPrivate());
+    return call<LibraryId>({ type: 'open', source, remember }, onEvent);
+  };
 
   return {
     open,
 
     async reopen(library, onEvent) {
-      const rec = await (await db()).get('libraries', library);
-      const handle = rec?.handle;
+      // The only read of a stored handle (LibraryRecord.hasHandle says why).
+      const handle = await (await db()).get('handles', library);
       if (!isDirectoryHandle(handle)) return false;
       if (!(await ensureReadPermission(handle))) return false;
       await open(handle, onEvent);

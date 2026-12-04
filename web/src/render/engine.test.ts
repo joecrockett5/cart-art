@@ -13,6 +13,7 @@ import type { CartSpec, RenderEngine } from './api';
 import {
   DEFAULT_CROP,
   DEFAULT_SETTINGS,
+  OUTPUT_SIZES,
   LABEL_EXPORT_SIZE,
   type Settings,
   type ShellChoice,
@@ -99,6 +100,16 @@ describe('the WASM engine', () => {
     expect(engine.png(s, DEFAULT_SETTINGS)).toEqual(png);
     // The art host is not a render setting.
     expect(engine.png(s, { ...DEFAULT_SETTINGS, artHost: 'https://example.invalid/' })).toEqual(png);
+  });
+
+  it('renders every offered size, and snaps any other size to the nearest', () => {
+    const s = spec('GBA', gba);
+    for (const size of OUTPUT_SIZES) {
+      const { width, height, channels } = decodePng(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: size }));
+      expect([width, height, channels]).toEqual([size, size, 4]);
+    }
+    expect(decodePng(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: 250 })).width).toBe(256);
+    expect(decodePng(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: Number.NaN })).width).toBe(1000);
   });
 
   it('bakes, probes and previews labels', () => {

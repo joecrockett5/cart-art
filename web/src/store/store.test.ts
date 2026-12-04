@@ -240,6 +240,20 @@ describe('blobs, settings, lastLibrary', () => {
     expect(await createStore(await openCartArtDb(name)).getSettings()).toEqual(s);
   });
 
+  it('settings saved before image sizes existed open at 1000 px, and odd sizes snap to an offered one', async () => {
+    const name = freshDbName();
+    const db = await openCartArtDb(name);
+    // A 0.3.0 record: no sizePx.
+    const { sizePx: _, ...old } = { ...DEFAULT_SETTINGS, fillPercent: 80 };
+    await db.put('settings', old as typeof DEFAULT_SETTINGS, 'settings');
+    const store = createStore(db);
+    expect(await store.getSettings()).toEqual({ ...DEFAULT_SETTINGS, fillPercent: 80, sizePx: 1000 });
+    await store.saveSettings({ ...DEFAULT_SETTINGS, sizePx: 510 });
+    expect((await store.getSettings()).sizePx).toBe(512);
+    await store.saveSettings({ ...DEFAULT_SETTINGS, sizePx: 256 });
+    expect((await createStore(await openCartArtDb(name)).getSettings()).sizePx).toBe(256);
+  });
+
   it('lastLibrary is the most recently opened', async () => {
     const db = await freshDb();
     const store = createStore(db);
@@ -247,5 +261,35 @@ describe('blobs, settings, lastLibrary', () => {
     await new Promise((r) => setTimeout(r, 2));
     await ingest(db, { 'A.gba': makeGbaRom() }, 'Second');
     expect((await store.lastLibrary())?.id).toBe('Second');
+  });
+});
+
+describe('schema v1 → v2', () => {
+  it("moves each library's folder handle out of its record into the handles store", async () => {
+    const { openDB } = await import('idb');
+    const name = freshDbName();
+    // A v1 database as 0.3.x left it: the handle sits on the library record.
+    const v1 = await openDB(name, 1, {
+      upgrade(db) {
+        db.createObjectStore('libraries', { keyPath: 'id' });
+      },
+    });
+    const handle = { kind: 'directory', name: 'SDCARD' };
+    await v1.put('libraries', { id: 'SDCARD', layout: 'onion', openedAt: 1, skipped: [], handle });
+    await v1.put('libraries', { id: 'PICKED', layout: 'plain', openedAt: 2, skipped: [] });
+    v1.close();
+
+    const db = await openCartArtDb(name);
+    const sd = await db.get('libraries', 'SDCARD');
+    expect(sd).toEqual({ id: 'SDCARD', layout: 'onion', openedAt: 1, skipped: [], hasHandle: true });
+    expect(await db.get('handles', 'SDCARD')).toEqual(handle);
+    expect(await db.get('libraries', 'PICKED')).toEqual({
+      id: 'PICKED',
+      layout: 'plain',
+      openedAt: 2,
+      skipped: [],
+    });
+    expect(await db.get('handles', 'PICKED')).toBeUndefined();
+    db.close();
   });
 });

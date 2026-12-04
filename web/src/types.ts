@@ -101,9 +101,11 @@ export interface CartView {
 
 /** Global settings (brief §4.4), saved locally. */
 export interface Settings {
+  /** Side of the square PNG in px: one of `OUTPUT_SIZES`, default 1000 (DECISIONS D15). */
+  sizePx: number;
   /** Longer side of the cart as a percentage of the inner canvas: 50–100, default 90. */
   fillPercent: number;
-  /** Margin in px on each side of the 1000 px canvas before `fillPercent` applies: 0–200, default 0. */
+  /** Margin on each side before `fillPercent` applies, in px at 1000 (scaled with `sizePx`): 0–200, default 0. */
   paddingPx: number;
   shadow: boolean;
   /** 0–100, default 40. */
@@ -112,6 +114,7 @@ export interface Settings {
   artHost: string;
 }
 export const DEFAULT_SETTINGS: Settings = {
+  sizePx: 1000,
   fillPercent: 90,
   paddingPx: 0,
   shadow: true,
@@ -119,8 +122,17 @@ export const DEFAULT_SETTINGS: Settings = {
   artHost: import.meta.env.VITE_ART_HOST ?? '',
 };
 
-/** Output canvas size (brief §4.4). */
+/** The default and largest output canvas size (brief §4.4). */
 export const OUTPUT_SIZE = 1000;
+
+/** The PNG sizes the app offers, largest first (DECISIONS D15; `SMALLER_SIZES` in crates/cart-render/tests/scale.rs). */
+export const OUTPUT_SIZES: readonly number[] = [1000, 800, 600, 512, 400, 300, 256, 200];
+
+/** A stored or typed size as one the app offers: the nearest of `OUTPUT_SIZES`, or 1000 if it isn't a number. */
+export function outputSize(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return OUTPUT_SIZE;
+  return OUTPUT_SIZES.reduce((best, s) => (Math.abs(s - v) < Math.abs(best - v) ? s : best));
+}
 
 /** Baked label sizes: the exact well aspect, so the device's own cover-fit is a no-op (DECISIONS D6). */
 export const LABEL_EXPORT_SIZE: Record<System, { w: number; h: number }> = {
