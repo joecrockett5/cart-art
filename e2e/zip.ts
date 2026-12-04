@@ -1,5 +1,7 @@
 // Reads the app's store-only zips (web/src/export/zip.ts) and PNG headers, for checking downloads in the e2e tests.
 
+import { inflateSync } from 'node:zlib';
+
 export interface ZipEntry {
   name: string;
   data: Buffer;
@@ -35,4 +37,18 @@ export function pngInfo(png: Buffer): { width: number; height: number; colourTyp
     throw new Error('not a PNG');
   }
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), colourType: png[25]! };
+}
+
+/**
+ * The top-left pixel of an 8-bit RGBA PNG. Every filter predicts 0 for the first pixel of the first row, so its
+ * bytes are the raw ones after the filter byte.
+ */
+export function firstPixel(png: Buffer): number[] {
+  const idat: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const len = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + len));
+    at += 12 + len;
+  }
+  return [...inflateSync(Buffer.concat(idat)).subarray(1, 5)];
 }

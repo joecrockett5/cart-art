@@ -110,6 +110,8 @@ export interface Settings {
   shadow: boolean;
   /** 0–100, default 40. */
   shadowStrength: number;
+  /** Colour behind the cart, `#rrggbb` in lower case; '' = transparent, the default (DECISIONS D18). */
+  background: string;
   /** Art host base URL, normalised with a trailing `/`; '' = online labels off. */
   artHost: string;
 }
@@ -119,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   paddingPx: 0,
   shadow: true,
   shadowStrength: 40,
+  background: '',
   artHost: import.meta.env.VITE_ART_HOST ?? '',
 };
 
@@ -132,6 +135,20 @@ export const OUTPUT_SIZES: readonly number[] = [1000, 800, 600, 512, 400, 300, 2
 export function outputSize(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return OUTPUT_SIZE;
   return OUTPUT_SIZES.reduce((best, s) => (Math.abs(s - v) < Math.abs(best - v) ? s : best));
+}
+
+/**
+ * Typed or stored background text as the setting holds it: '' (transparent) for empty, otherwise `#rrggbb` in
+ * lower case. Takes `rgb` or `rrggbb`, with or without `#`, any case, surrounding space ignored; null if it is
+ * not a colour.
+ */
+export function backgroundColour(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim().replace(/^#/, '').toLowerCase();
+  if (t === '') return '';
+  if (/^[0-9a-f]{6}$/.test(t)) return `#${t}`;
+  if (/^[0-9a-f]{3}$/.test(t)) return `#${[...t].map((c) => c + c).join('')}`;
+  return null;
 }
 
 /** Baked label sizes: the exact well aspect, so the device's own cover-fit is a no-op (DECISIONS D6). */

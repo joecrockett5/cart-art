@@ -128,6 +128,7 @@ struct SettingsJson {
     padding_px: Option<f64>,
     shadow: Option<bool>,
     shadow_strength: Option<f64>,
+    background: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -237,6 +238,16 @@ fn whole(v: Option<f64>, default: u32, hi: u32) -> u32 {
     }
 }
 
+/// `background`: missing or `""` is transparent, otherwise `#rrggbb` (the `#` optional, any case).
+fn background_of(v: Option<&str>) -> Result<Option<[u8; 3]>, String> {
+    match v.map(|v| v.strip_prefix('#').unwrap_or(v)) {
+        None | Some("") => Ok(None),
+        Some(c) => rgb(c)
+            .map(Some)
+            .ok_or_else(|| format!("settings: background {c:?} is not a #rrggbb colour")),
+    }
+}
+
 fn settings_of(json: &str) -> Result<Compose, String> {
     let s: SettingsJson = parse("settings", json)?;
     let d = Compose::default();
@@ -246,6 +257,7 @@ fn settings_of(json: &str) -> Result<Compose, String> {
         padding_px: whole(s.padding_px, d.padding_px, 200),
         shadow: s.shadow.unwrap_or(d.shadow),
         shadow_strength: whole(s.shadow_strength, d.shadow_strength, 100),
+        background: background_of(s.background.as_deref())?,
     }
     .clamped())
 }
@@ -371,7 +383,8 @@ mod tests {
                 fill_percent: 100.0,
                 padding_px: 0,
                 shadow: false,
-                shadow_strength: 71
+                shadow_strength: 71,
+                background: None,
             }
         );
         assert_eq!(settings_of("{}").unwrap(), Compose::default());
@@ -380,6 +393,21 @@ mod tests {
         assert_eq!(settings_of(r#"{"sizePx":-5}"#).unwrap().size, 64);
         assert_eq!(settings_of(r#"{"paddingPx":999}"#).unwrap().padding_px, 200);
         assert!(settings_of("[").is_err());
+        let bg = |j: &str| settings_of(j).map(|s| s.background);
+        assert_eq!(bg(r#"{"background":""}"#), Ok(None));
+        assert_eq!(
+            bg(r##"{"background":"#1a2B3c"}"##),
+            Ok(Some([0x1a, 0x2b, 0x3c]))
+        );
+        assert_eq!(bg(r#"{"background":"ffffff"}"#), Ok(Some([255, 255, 255])));
+        for bad in [
+            r##""#fff""##,
+            r#""red""#,
+            r##""#12345g""##,
+            r##""#1234567""##,
+        ] {
+            assert!(bg(&format!(r#"{{"background":{bad}}}"#)).is_err(), "{bad}");
+        }
     }
 
     #[test]

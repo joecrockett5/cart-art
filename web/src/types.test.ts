@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, OUTPUT_SIZE, OUTPUT_SIZES, outputSize } from './types';
+import { DEFAULT_SETTINGS, OUTPUT_SIZE, OUTPUT_SIZES, backgroundColour, outputSize } from './types';
 
 describe('outputSize', () => {
   it('keeps the offered sizes, largest first, with 1000 the default', () => {
@@ -16,5 +16,28 @@ describe('outputSize', () => {
     expect(outputSize(undefined)).toBe(1000);
     expect(outputSize('512')).toBe(1000);
     expect(outputSize(Number.NaN)).toBe(1000);
+  });
+});
+
+describe('backgroundColour', () => {
+  it('is transparent by default and for empty text', () => {
+    expect(DEFAULT_SETTINGS.background).toBe('');
+    expect(backgroundColour('')).toBe('');
+    expect(backgroundColour('  ')).toBe('');
+    expect(backgroundColour('#')).toBe('');
+  });
+
+  it('reads six or three hex digits, with or without #, as #rrggbb in lower case', () => {
+    expect(backgroundColour('#1A2b3C')).toBe('#1a2b3c');
+    expect(backgroundColour(' ffffff ')).toBe('#ffffff');
+    expect(backgroundColour('#F80')).toBe('#ff8800');
+    expect(backgroundColour('abc')).toBe('#aabbcc');
+  });
+
+  it('rejects anything else', () => {
+    for (const bad of ['red', '#12345', '#1234567', '#12345g', '##ffffff', 'rgb(0,0,0)'])
+      expect(backgroundColour(bad), bad).toBeNull();
+    expect(backgroundColour(undefined)).toBeNull();
+    expect(backgroundColour(0xffffff)).toBeNull();
   });
 });

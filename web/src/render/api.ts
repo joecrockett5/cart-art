@@ -62,7 +62,7 @@ export interface RenderApi {
    * carts flattened over the interior and board. 360×212 (GBA) or 312×337 (GB/GBC). Used for grid thumbnails.
    */
   thumbnail(spec: CartSpec): Promise<Rgba>;
-  /** The `sizePx`² transparent PNG (1000×1000 by default), encoded deterministically (brief §4.4, §5.6). */
+  /** The `sizePx`² PNG (1000×1000 by default), transparent or on `background` (D18), encoded deterministically (brief §4.4, §5.6). */
   png(spec: CartSpec, settings: Settings): Promise<Uint8Array>;
   /**
    * Bake a label source (PNG, JPEG or WebP bytes) with a crop into an opaque PNG at `LABEL_EXPORT_SIZE[system]`.

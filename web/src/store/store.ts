@@ -5,7 +5,7 @@ import type { IDBPTransaction } from 'idb';
 import { keyOk } from '../format/cartShell';
 import { labelLookup } from '../format/stem';
 import type { LibrarySnapshot, StoreApi } from '../services';
-import { DEFAULT_SETTINGS, SYSTEMS, outputSize } from '../types';
+import { DEFAULT_SETTINGS, SYSTEMS, backgroundColour, outputSize } from '../types';
 import type { BlobRef, CartView, LabelState, Settings, ShellEdit } from '../types';
 import { getBlobBytes, putBlobBytes } from './blobs';
 import { compareViews, deriveView, labelEditId, layeredOf, shellEditId } from './derive';
@@ -212,11 +212,15 @@ export function createStore(db?: CartArtDb | Promise<CartArtDb>): StoreApi {
     },
 
     async getSettings(): Promise<Settings> {
-      // Fields added later (sizePx in 0.4.0) take their defaults: the record is merged, never replaced
-      // (DECISIONS D15).
+      // Fields added later (sizePx in 0.4.0, background in 0.6.0) take their defaults: the record is merged,
+      // never replaced (DECISIONS D15, D18).
       const stored = await (await open()).get('settings', 'settings');
       const merged = { ...DEFAULT_SETTINGS, ...stored };
-      return { ...merged, sizePx: outputSize(merged.sizePx) };
+      return {
+        ...merged,
+        sizePx: outputSize(merged.sizePx),
+        background: backgroundColour(merged.background) ?? DEFAULT_SETTINGS.background,
+      };
     },
 
     async saveSettings(settings) {

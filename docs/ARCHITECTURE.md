@@ -186,7 +186,8 @@ private the handle isn't stored and "Reopen" isn't offered: Chromium crashes rea
 5. Clear and glitter: flatten over interior and board with premultiplied `draw_over` (01 §2.9).
 6. Box-downscale (port of `Sprite::resized`, premultiplied) so the longer side is the fit size.
 7. Place centred on the S×S transparent canvas (S is the Size setting, 1000 by default; DECISIONS D15); add the
-   drop shadow beneath (DECISIONS D9). Padding is given in px at 1000 and scaled by S / 1000.
+   drop shadow beneath (DECISIONS D9). Padding is given in px at 1000 and scaled by S / 1000. With a background
+   colour set (D18), draw the result over an opaque fill of that colour.
 8. Encode RGBA PNG with fixed settings.
 
 Thumbnails are steps 1–5 at k = 1 with the device templates; gate 1 compares the face from steps 1–4 with
@@ -235,7 +236,7 @@ v1 → v2 moved each library's FSA handle from its record into `handles` (D16).
 | `edits` | `[library, id]` with id `shell:<key>` or `label:<cartId>` | `ShellEdit` or `LabelState` | store (UI actions, art) |
 | `blobs` | SHA-256 hex | `{bytes: Blob, type}` (imported, uploaded, baked, fetched images) | ingest, store |
 | `crcs` | `${path}\|${size}\|${lastModified}` | crc | ingest |
-| `settings` | `'settings'` | `Settings` (merged over `DEFAULT_SETTINGS` on read, so new fields need no migration: D15) | store |
+| `settings` | `'settings'` | `Settings` (merged over `DEFAULT_SETTINGS` on read, so new fields need no migration: D15, D18) | store |
 | `artIndex` | host | index body, ETag, identity, times | art |
 | `artMisses` | `${host}\|${identity}\|${crc}` | time | art |
 
@@ -289,8 +290,8 @@ Derived view (`StoreApi`): a cart's effective shell is its key's shell edit, els
   colour picker, hex, slot's 25-colour palette in `arranged()` order (05 §3), finish); label (replace, crop with pan
   and zoom, reset to imported, fetch online, use text label, clear); reset this cart; download.
 - **Bulk edit** for a selection: shape, colour and finish. Reset all with confirmation.
-- **Settings**: image size (`OUTPUT_SIZES`, D15), fill, padding (px at 1000), shadow on/off and strength, art host
-  with a Test button.
+- **Settings**: image size (`OUTPUT_SIZES`, D15), fill, padding (px at 1000), shadow on/off and strength,
+  background colour (hex or transparent, D18), art host with a Test button.
 - Edits re-render the thumbnail at once and the preview after a short debounce.
 - **Errors and empty states** are worded in `web/src/ui/errors.ts`, by DOMException name (Workers post
   `${name}: ${message}`). App-wide failures (IndexedDB unusable, the renderer didn't start) get one persistent

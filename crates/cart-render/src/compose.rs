@@ -9,6 +9,8 @@
 //!   Gaussian of σ = 0.02 F, black, scaled by `strength / 100`, under the cart. Within `round(σ)` px of the canvas
 //!   edge the shadow's alpha ramps linearly to zero (per axis), so a tail that reaches past the edge fades out
 //!   inside the image instead of being cut off there.
+//! - Background: transparent by default; with a colour set, the composed canvas (shadow and cart) is drawn over
+//!   an opaque fill of that colour, so every pixel is opaque (DECISIONS D18).
 //! - PNG: RGBA8 with fixed encoder settings.
 //!
 //! Integer maths throughout except the box widths, which come from IEEE-exact `sqrt` and `round`.
@@ -33,10 +35,12 @@ pub struct Compose {
     pub shadow: bool,
     /// 0–100.
     pub shadow_strength: u32,
+    /// The colour behind the cart and shadow, straight RGB; `None` is transparent (`background` in Settings).
+    pub background: Option<[u8; 3]>,
 }
 
 impl Default for Compose {
-    /// `DEFAULT_SETTINGS`: 1000 px, fill 90%, padding 0, shadow on at 40.
+    /// `DEFAULT_SETTINGS`: 1000 px, fill 90%, padding 0, shadow on at 40, transparent background.
     fn default() -> Compose {
         Compose {
             size: SIZE,
@@ -44,6 +48,7 @@ impl Default for Compose {
             padding_px: 0,
             shadow: true,
             shadow_strength: 40,
+            background: None,
         }
     }
 }
@@ -62,6 +67,7 @@ impl Compose {
             padding_px: self.padding_px.min(200),
             shadow: self.shadow,
             shadow_strength: self.shadow_strength.min(100),
+            background: self.background,
         }
     }
 
@@ -194,7 +200,7 @@ fn fade_alpha(a: u32, wx: u32, wy: u32, width: u32) -> u32 {
     (a * wx * wy + full / 2) / full
 }
 
-/// Place a flattened face (premultiplied, any scale) on the S × S canvas: fit, centre, shadow.
+/// Place a flattened face (premultiplied, any scale) on the S × S canvas: fit, centre, shadow, background.
 /// Returns the premultiplied canvas.
 pub fn compose(face: &Sprite, settings: Compose) -> Sprite {
     let s = settings.clamped();
@@ -211,7 +217,17 @@ pub fn compose(face: &Sprite, settings: Compose) -> Sprite {
         }
     }
     canvas.draw_over(&cart, x as i32, y as i32);
-    canvas
+    match s.background {
+        None => canvas,
+        Some([r, g, b]) => {
+            let mut filled = Sprite::new(size, size);
+            filled
+                .px
+                .fill(0xFF00_0000 | u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b));
+            filled.draw_over(&canvas, 0, 0);
+            filled
+        }
+    }
 }
 
 /// Encode straight RGBA8 as a PNG with fixed settings: no ancillary chunks, default compression, adaptive
@@ -306,6 +322,43 @@ mod tests {
             },
         );
         assert_eq!(none.px[(805 * SIZE + 500) as usize], 0);
+    }
+
+    #[test]
+    fn a_background_colour_fills_every_pixel() {
+        let mut face = Sprite::new(30, 20);
+        face.px.fill(0xFF00_00FF);
+        let clear = compose(&face, Compose::default());
+        let out = compose(
+            &face,
+            Compose {
+                background: Some([0x12, 0x34, 0x56]),
+                ..Compose::default()
+            },
+        );
+        assert!(out.px.iter().all(|&p| p >> 24 == 255));
+        let at = |x: u32, y: u32| out.px[(y * SIZE + x) as usize];
+        // Clear canvas is the colour, the cart is untouched, and the shadow darkens the colour under it.
+        assert_eq!(at(0, 0), 0xFF12_3456);
+        assert_eq!(at(50, 200), 0xFF00_00FF);
+        let shade = at(500, 805);
+        assert!(shade != 0xFF12_3456 && shade & 0xFF < 0x56);
+        // The same as drawing the transparent output over the colour.
+        let mut expect = Sprite::new(SIZE, SIZE);
+        expect.px.fill(0xFF12_3456);
+        expect.draw_over(&clear, 0, 0);
+        assert_eq!(out, expect);
+        // A colour set with a smaller canvas fills that canvas.
+        let small = compose(
+            &face,
+            Compose {
+                size: 200,
+                background: Some([255, 255, 255]),
+                ..Compose::default()
+            },
+        );
+        assert_eq!(small.px.len(), 200 * 200);
+        assert_eq!(small.px[0], 0xFFFF_FFFF);
     }
 
     #[test]

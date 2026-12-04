@@ -60,8 +60,8 @@ The screenshots use the synthetic ROMs and generated labels from the test suite.
    merge it with the `Labels/` folder already there (don't replace the folder).
 
 **Settings** set the output: the image size (1000, 800, 600, 512, 400, 300, 256 or 200 px square), how much of the
-image the cart fills, padding, and the drop shadow. Every PNG is square with a transparent background and the cart
-centred; the cart is drawn directly at the size you choose, so it looks the same at every size. The `Labels/` export
+image the cart fills, padding, the drop shadow, and the background. The background is transparent unless you enter a
+hex colour (such as `#ffffff`) to fill it. Every PNG is square with the cart centred; the cart is drawn directly at the size you choose, so it looks the same at every size. The `Labels/` export
 is not affected.
 
 **Keyboard:** arrow keys move through the grid, Space selects, Shift+Space selects a range, Enter opens the editor,
