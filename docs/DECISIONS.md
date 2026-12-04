@@ -222,3 +222,25 @@ Writing `Labels/` directly to the card through the File System Access API (`show
   dropped card with `.Spotlight-V100`, `.Trashes` and `.fseventsd` scans the same as the card itself. The App tests
   cover a drop, the empty pick and the notice. Playwright can't make a folder drop, so there is no e2e test.
 
+## 2026-12-04 — D18. Background colour
+
+- **Request (maintainer):** a setting for a background colour in place of the transparency, given in hex.
+- **Decision:** `Settings.background` holds `''` (transparent, the default) or `#rrggbb` in lower case. The
+  Settings dialog has a hex field, a colour picker and a **Transparent** button. The field takes `rgb` or `rrggbb`,
+  with or without `#`, in any case (`backgroundColour` in `web/src/types.ts`). Anything else is an inline error,
+  and nothing is saved.
+- **Renderer:** `Compose.background: Option<[u8; 3]>`. After the shadow and the cart are placed, the canvas is
+  drawn with `draw_over` onto an opaque fill of that colour. So the result is exactly the transparent output
+  composited over the colour, and every pixel is opaque. The PNG stays RGBA (colour type 6), so the encoder and
+  everything that reads the PNGs are unchanged. With no colour set, the code path is the same as before, so the
+  goldens and parity gates don't change. The wasm `settings_of` rejects a malformed colour; the app never sends
+  one, since `engine.ts` normalises it first.
+- **Scope:** PNG downloads, zips and the preview. Not grid thumbnails, which are device-scale faces (D12), and not
+  the `Labels/` export, which holds label art.
+- **Storage:** a new field of the `settings` record, read merged over `DEFAULT_SETTINGS` as in D15. Older records
+  come back transparent, and a stored value that isn't a colour reads as transparent. The IndexedDB version is
+  unchanged.
+- **Tests:** a Rust unit test checks the fill equals the transparent output drawn over the colour; another checks
+  the wasm settings parsing. TS unit tests cover `backgroundColour`, the store read and the engine's PNG pixels.
+  An e2e test sets a colour, checks the downloaded PNG's pixels, then clears it and checks it's remembered.
+

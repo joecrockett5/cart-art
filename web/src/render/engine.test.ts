@@ -112,6 +112,23 @@ describe('the WASM engine', () => {
     expect(decodePng(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: Number.NaN })).width).toBe(1000);
   });
 
+  it('fills the background with the colour set, and leaves it transparent by default', () => {
+    const s = spec('GBA', gba);
+    const clear = decodePng(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: 200 }));
+    expect([...clear.data.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+    const filled = decodePng(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: 200, background: '#1A2b3c' }));
+    expect([filled.width, filled.channels]).toEqual([200, 4]);
+    expect([...filled.data.subarray(0, 4)]).toEqual([0x1a, 0x2b, 0x3c, 255]);
+    expect(filled.data.every((v, i) => i % 4 !== 3 || v === 255)).toBe(true);
+    // The centre is the cart, the same as on a transparent canvas.
+    const mid = (100 * 200 + 100) * 4;
+    expect([...filled.data.subarray(mid, mid + 4)]).toEqual([...clear.data.subarray(mid, mid + 4)]);
+    // A bad colour is the default: transparent.
+    expect(engine.png(s, { ...DEFAULT_SETTINGS, sizePx: 200, background: 'nope' })).toEqual(
+      engine.png(s, { ...DEFAULT_SETTINGS, sizePx: 200 }),
+    );
+  });
+
   it('bakes, probes and previews labels', () => {
     const card = engine.png(spec('GBA', gba), { ...DEFAULT_SETTINGS, shadow: false });
     for (const system of ['GBA', 'GB'] as const) {

@@ -132,3 +132,6 @@ All answered on 2026-12-04:
   - an empty pick now explains what happened;
   - opening `Roms/` on its own shows that the card's labels and shells weren't read.
   Version 0.5.0.
+- 2026-12-04: D18, a maintainer request: a background colour setting (hex, with a picker and a Transparent
+  button) fills PNGs, zips and the preview in place of transparency. Transparent stays the default, so the
+  goldens are unchanged. Version 0.6.0.

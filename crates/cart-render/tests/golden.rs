@@ -33,6 +33,7 @@ fn goldens() -> Vec<(&'static str, &'static str, Compose)> {
                 padding_px: 50,
                 shadow: true,
                 shadow_strength: 100,
+                background: None,
             },
         ),
         (
@@ -49,6 +50,7 @@ fn goldens() -> Vec<(&'static str, &'static str, Compose)> {
                 padding_px: 0,
                 shadow: true,
                 shadow_strength: 20,
+                background: None,
             },
         ),
     ]

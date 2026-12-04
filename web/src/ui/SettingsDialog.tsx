@@ -1,9 +1,9 @@
-// Settings (brief §4.4, §5.4): output size (DECISIONS D15), fill, padding and shadow; the art host with a Test button (DECISIONS D10).
+// Settings (brief §4.4, §5.4): output size (DECISIONS D15), fill, padding, shadow and background (D18); the art host with a Test button (DECISIONS D10).
 
 import { useState } from 'preact/hooks';
 import type { ArtApi, ArtStatus } from '../services';
 import type { Settings } from '../types';
-import { DEFAULT_SETTINGS, OUTPUT_SIZES, outputSize } from '../types';
+import { DEFAULT_SETTINGS, OUTPUT_SIZES, backgroundColour, outputSize } from '../types';
 import { Dialog } from './Dialog';
 import { artLine, normaliseHost } from './artText';
 import { describeError } from './errors';
@@ -64,6 +64,8 @@ export function SettingsDialog(p: SettingsDialogProps) {
   const [draft, setDraft] = useState<Settings>(p.settings);
   const [hostText, setHostText] = useState(p.settings.artHost);
   const [hostError, setHostError] = useState<string | null>(null);
+  const [bgText, setBgText] = useState(p.settings.background);
+  const [bgError, setBgError] = useState<string | null>(null);
   const [tested, setTested] = useState<ArtStatus | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -79,6 +81,17 @@ export function SettingsDialog(p: SettingsDialogProps) {
     );
     return h;
   };
+
+  const background = (): string | null => {
+    const b = backgroundColour(bgText);
+    setBgError(
+      b === null
+        ? 'Enter a hex colour such as #ffffff, or leave it empty for a transparent background.'
+        : null,
+    );
+    return b;
+  };
+  const bgShown = backgroundColour(bgText);
 
   const test = async () => {
     const h = host();
@@ -100,12 +113,13 @@ export function SettingsDialog(p: SettingsDialogProps) {
 
   const save = async (e: Event) => {
     e.preventDefault();
+    const b = background();
     const h = host();
-    if (h === null) return;
+    if (h === null || b === null) return;
     setSaving(true);
     setSaveError(null);
     try {
-      await p.onSave({ ...draft, artHost: h });
+      await p.onSave({ ...draft, background: b, artHost: h });
       p.onClose();
     } catch (err) {
       setSaveError(`The settings weren't saved. ${describeError(err)}`);
@@ -138,7 +152,7 @@ export function SettingsDialog(p: SettingsDialogProps) {
               ))}
             </select>
             <p id="set-size-note" class="hint">
-              Every PNG is square with a transparent background. The cart looks the same at every size.
+              Every PNG is square. The cart looks the same at every size.
             </p>
           </div>
           <NumberRange
@@ -179,10 +193,67 @@ export function SettingsDialog(p: SettingsDialogProps) {
             disabled={!draft.shadow}
             onChange={(shadowStrength) => set({ shadowStrength })}
           />
+          <div class="field">
+            <label for="set-bg">Background</label>
+            <div class="row colour-field">
+              <input
+                type="color"
+                value={bgShown || '#ffffff'}
+                aria-label="Background colour picker"
+                onInput={(e) => {
+                  setBgText((e.currentTarget as HTMLInputElement).value);
+                  setBgError(null);
+                }}
+              />
+              <input
+                id="set-bg"
+                type="text"
+                size={10}
+                spellcheck={false}
+                autoComplete="off"
+                placeholder="Transparent"
+                maxLength={9}
+                value={bgText}
+                aria-invalid={bgError ? 'true' : 'false'}
+                aria-describedby={`set-bg-note${bgError ? ' set-bg-err' : ''}`}
+                onInput={(e) => {
+                  setBgText((e.currentTarget as HTMLInputElement).value);
+                  setBgError(null);
+                }}
+                onBlur={() => {
+                  const b = backgroundColour(bgText);
+                  if (b !== null) setBgText(b);
+                }}
+              />
+              <button
+                type="button"
+                disabled={bgText.trim() === ''}
+                onClick={() => {
+                  setBgText('');
+                  setBgError(null);
+                }}
+              >
+                Transparent
+              </button>
+            </div>
+            {bgError && (
+              <p id="set-bg-err" class="field-error" role="alert">
+                {bgError}
+              </p>
+            )}
+            <p id="set-bg-note" class="hint">
+              A hex colour such as #ffffff fills the space around the cart. Leave it empty for a transparent
+              background.
+            </p>
+          </div>
           <button
             type="button"
             class="link"
-            onClick={() => setDraft((d) => ({ ...DEFAULT_SETTINGS, artHost: d.artHost }))}
+            onClick={() => {
+              setDraft((d) => ({ ...DEFAULT_SETTINGS, artHost: d.artHost }));
+              setBgText(DEFAULT_SETTINGS.background);
+              setBgError(null);
+            }}
           >
             Restore output defaults
           </button>

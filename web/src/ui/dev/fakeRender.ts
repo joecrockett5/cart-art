@@ -4,7 +4,7 @@
 
 import type { CartSpec, HeaderFacts, LabelProbe, RenderApi, Rgba } from '../../render/api';
 import type { Crop, Settings, ShellChoice, System } from '../../types';
-import { LABEL_EXPORT_SIZE, outputSize } from '../../types';
+import { LABEL_EXPORT_SIZE, backgroundColour, outputSize } from '../../types';
 import { cropRect, frameAspect } from '../crop';
 
 const DEVICE: Record<System, { w: number; h: number }> = {
@@ -272,6 +272,11 @@ export function createFakeRender(opts: { latencyMs?: number } = {}): RenderApi {
       const size = outputSize(settings.sizePx);
       const out = new OffscreenCanvas(size, size);
       const ctx = out.getContext('2d')!;
+      const bg = backgroundColour(settings.background);
+      if (bg) {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, size, size);
+      }
       const pad = Math.round((settings.paddingPx * size) / 1000);
       const F = Math.round((settings.fillPercent / 100) * (size - 2 * pad));
       const s = F / Math.max(face.width, face.height);

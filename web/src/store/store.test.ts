@@ -254,6 +254,22 @@ describe('blobs, settings, lastLibrary', () => {
     expect((await createStore(await openCartArtDb(name)).getSettings()).sizePx).toBe(256);
   });
 
+  it('settings saved before background colours existed open transparent, and bad colours are dropped', async () => {
+    const name = freshDbName();
+    const db = await openCartArtDb(name);
+    // A 0.5.0 record: no background.
+    const { background: _, ...old } = { ...DEFAULT_SETTINGS, shadow: false };
+    await db.put('settings', old as typeof DEFAULT_SETTINGS, 'settings');
+    const store = createStore(db);
+    expect(await store.getSettings()).toEqual({ ...DEFAULT_SETTINGS, shadow: false, background: '' });
+    await store.saveSettings({ ...DEFAULT_SETTINGS, background: '#FFF' });
+    expect((await store.getSettings()).background).toBe('#ffffff');
+    await store.saveSettings({ ...DEFAULT_SETTINGS, background: 'purple' });
+    expect((await store.getSettings()).background).toBe('');
+    await store.saveSettings({ ...DEFAULT_SETTINGS, background: '#102030' });
+    expect((await createStore(await openCartArtDb(name)).getSettings()).background).toBe('#102030');
+  });
+
   it('lastLibrary is the most recently opened', async () => {
     const db = await freshDb();
     const store = createStore(db);

@@ -2,10 +2,10 @@
 // Every test runs under the network guard: nothing may leave the origin.
 
 import { readFile } from 'node:fs/promises';
-import type { Download, Page } from '@playwright/test';
+import type { Download, Locator, Page } from '@playwright/test';
 import { expect, test } from './network-guard';
 import { installCard, makeSdCard, type SdCard } from './sdcard';
-import { pngInfo, readZip } from './zip';
+import { firstPixel, pngInfo, readZip } from './zip';
 
 const CART_COUNT = 7;
 
@@ -150,6 +150,54 @@ test('a smaller image size applies to the preview, the PNG and the zip, and is r
   await page.reload();
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('dialog', { name: 'Settings' }).getByLabel('Image size')).toHaveValue('256');
+});
+
+test('a background colour fills the PNG, Transparent clears it, and it is remembered', async ({ page }) => {
+  await openCard(page);
+  const openSettings = async () => {
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    return { settings, hex: settings.getByLabel('Background', { exact: true }) };
+  };
+  const save = async (settings: Locator) => {
+    await settings.getByRole('button', { name: 'Save' }).click();
+    await expect(settings).toHaveCount(0);
+  };
+
+  let { settings, hex } = await openSettings();
+  await expect(hex).toHaveValue('');
+  await hex.fill('nope');
+  await settings.getByRole('button', { name: 'Save' }).click();
+  await expect(settings.getByRole('alert')).toContainText('Enter a hex colour');
+  await hex.fill('#1A2B3C');
+  await save(settings);
+
+  let dialog = await openEditor(page, 'Épsilon Colour');
+  await expect(dialog.getByText('1000 × 1000 PNG, #1a2b3c background')).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download PNG' }).click(),
+  ]);
+  const png = await bytes(download);
+  expect(pngInfo(png)).toEqual({ width: 1000, height: 1000, colourType: 6 });
+  expect(firstPixel(png)).toEqual([0x1a, 0x2b, 0x3c, 255]);
+  await page.keyboard.press('Escape');
+
+  ({ settings, hex } = await openSettings());
+  await expect(hex).toHaveValue('#1a2b3c');
+  await settings.getByRole('button', { name: 'Transparent' }).click();
+  await expect(hex).toHaveValue('');
+  await save(settings);
+  dialog = await openEditor(page, 'Épsilon Colour');
+  await expect(dialog.getByText('1000 × 1000 PNG, transparent background')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  ({ settings, hex } = await openSettings());
+  await hex.fill('abc');
+  await save(settings);
+  await page.reload();
+  ({ hex } = await openSettings());
+  await expect(hex).toHaveValue('#aabbcc');
 });
 
 test('downloads the selection as a zip with GBA/, GB/ and GBC/ folders', async ({ page }) => {

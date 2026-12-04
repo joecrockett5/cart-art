@@ -2,7 +2,7 @@
 // (brief §5.3), re-rendered after a short debounce whenever the cart or the settings change.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { outputSize, type CartView, type Settings } from '../types';
+import { backgroundColour, outputSize, type CartView, type Settings } from '../types';
 import { useUi } from './context';
 import { lookKey, specOf } from './labels';
 
@@ -16,6 +16,7 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
   const urlRef = useRef<string | null>(null);
   const key = `${lookKey(view)}|${JSON.stringify(settings)}`;
   const size = outputSize(settings.sizePx);
+  const bg = backgroundColour(settings.background);
 
   useEffect(() => {
     let live = true;
@@ -71,7 +72,7 @@ export function Preview({ view, settings }: { view: CartView; settings: Settings
             the page if it keeps failing.
           </span>
         ) : (
-          `${size} × ${size} PNG, transparent background`
+          `${size} × ${size} PNG, ${bg ? `${bg} background` : 'transparent background'}`
         )}
       </figcaption>
     </figure>
