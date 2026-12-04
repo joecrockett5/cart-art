@@ -101,8 +101,9 @@ All answered on 2026-12-04:
 - **Art service (D10):** online labels stay off on the public site; users self-host `proxy/` if they want them.
 - **Repo and Pages URL:** `joecrockett5/cart-art`, Pages from `main` at <https://joecrockett5.github.io/cart-art/>.
 - **Shadow (D9):** the edge fade stays as it is.
-- **Incognito (D16):** checked. Only Playwright's headless shell crashes; full Chromium opens and reopens off the
-  record, and `e2e/private.spec.ts` guards it. "Reopen" stays.
+- **Incognito (D16):** checked, and it was a real crash: stock Chromium dies reading a folder handle back off the
+  record. Handles now have their own store (DB v2) that only "Reopen" reads, and a window that looks private
+  doesn't store one, so "Reopen" isn't offered there. `e2e/private.spec.ts` guards both.
 
 ## Log
 
@@ -120,6 +121,8 @@ All answered on 2026-12-04:
   done.
 - 2026-12-03: Phase 4 tracks X, S, P and A merged; goldens approved; README with screenshots; version 0.3.0.
 - 2026-12-03: PR #1 merged; Pages deployed. Phase 4 done. Remaining: the maintainer items above.
-- 2026-12-04: Maintainer items answered (D5, D9, D10 confirmed; D16 Incognito checked, not a bug in the app).
-  Output sizes added (D15): 1000, 800, 600, 512, 400, 300, 256, 200 px for PNGs, zips and the preview. 1000 px output
-  is byte-identical. Version 0.4.0.
+- 2026-12-04: Maintainer items answered (D5, D9, D10 confirmed). Output sizes added (D15): 1000, 800, 600, 512,
+  400, 300, 256, 200 px for PNGs, zips and the preview. 1000 px output is byte-identical. D16: the Incognito check
+  found a browser crash on reading a stored folder handle off the record; handles moved to their own store
+  (IndexedDB v2, migrated) and private windows don't offer "Reopen". Dialogs now catch an Escape pressed straight
+  after they open (an e2e flake). Version 0.4.0.

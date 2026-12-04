@@ -113,9 +113,11 @@ then B's; D imports them with the signatures as they are.
 
 ### 4.3 Reopening
 
-Where `showDirectoryPicker` exists the handle is stored on the library record and "Reopen" asks for permission
-again. A reload with the same folder (same library id = root name) restores every edit, because edits are keyed by
-library and cart id, not by file handle. It works off the record (Incognito) too: see D16.
+Where `showDirectoryPicker` exists the handle is stored in the `handles` store (the library record says
+`hasHandle`) and "Reopen" asks for permission again. A reload with the same folder (same library id = root name)
+restores every edit, because edits are keyed by library and cart id, not by file handle. In a window that looks
+private the handle isn't stored and "Reopen" isn't offered: Chromium crashes reading a handle back off the record
+(D16). Only "Reopen" reads the `handles` store.
 
 ## 5. Labels
 
@@ -207,11 +209,13 @@ Requests are queued per worker, newest thumbnail first (the visible ones were as
 
 ## 7. IndexedDB
 
-Database `slot-cart-art`, version 1 (`web/src/store/schema.ts`). Any change bumps the version and adds a migration.
+Database `slot-cart-art`, version 2 (`web/src/store/schema.ts`). Any change bumps the version and adds a migration.
+v1 → v2 moved each library's FSA handle from its record into `handles` (D16).
 
 | Store | Key | Value | Written by |
 |---|---|---|---|
-| `libraries` | `id` (root name) | layout, raw shell files, skipped files, FSA handle | ingest |
+| `libraries` | `id` (root name) | layout, raw shell files, skipped files, `hasHandle` | ingest |
+| `handles` | library id | the library's `FileSystemDirectoryHandle` (read only by "Reopen") | ingest |
 | `carts` | `[library, id]` | `RomInfo` + library | ingest (CRCs updated in place) |
 | `importedLabels` | `[library, lookup]` | `{lookup, name, blob}` for each `Labels/<SYS>/*.png` | ingest |
 | `edits` | `[library, id]` with id `shell:<key>` or `label:<cartId>` | `ShellEdit` or `LabelState` | store (UI actions, art) |

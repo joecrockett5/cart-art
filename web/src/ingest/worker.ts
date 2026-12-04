@@ -17,9 +17,9 @@ const fail = (reqId: number, e: unknown) =>
 self.onmessage = (ev: MessageEvent<ToWorker>) => {
   const m = ev.data;
   if (m.type === 'open') {
-    const { reqId, source } = m;
+    const { reqId, source, remember } = m;
     const root = Array.isArray(source) ? dirFromFiles(source) : dirFromHandle(source);
-    const handle = Array.isArray(source) ? undefined : source;
+    const handle = Array.isArray(source) || !remember ? undefined : source;
     engine
       .open(root, (event) => post({ type: 'event', reqId, event }), handle)
       .then((value) => post({ type: 'result', reqId, ok: true, value }))

@@ -175,11 +175,22 @@ Writing `Labels/` directly to the card through the File System Access API (`show
 
 - **Question:** e2e tests run in persistent profiles because Playwright's Chromium crashed reading a stored OPFS
   directory handle off the record. Would an Incognito window crash too?
-- **Finding:** the crash is in Playwright's downloaded **headless shell** only. In an off-the-record context it
-  dies (SIGTRAP) on the IndexedDB *read* of any directory handle; the write and a `postMessage` of the handle are
-  fine. **Full Chromium**, which Incognito runs on, opens the card and reopens it after a reload off the record. It
-  passed 5 of 5 times as shipped, and also in the e2e build.
-- **Decision:** keep "Reopen" in private windows. `e2e/private.spec.ts` runs open → reload → Reopen in an
-  off-the-record full-Chromium context (`channel: 'chromium'`) as a regression test. A real Incognito window forgets
-  the stored handle when it closes, as it forgets everything else, so the next visit starts with "Open ROMs folder".
-  This was not tested with a picked folder on disk, because `showDirectoryPicker` can't be driven headless.
+- **Finding:** yes, in stock Chromium builds. Chrome for Testing 153, the headless shell and the full build alike,
+  dies (SIGTRAP, the whole browser) when an off-the-record profile *reads* any `FileSystemDirectoryHandle` back
+  from IndexedDB: an OPFS handle, or a real folder on disk (dropped through CDP, since `showDirectoryPicker` can't
+  be driven headless). Writing the handle and a `postMessage` of it are fine. The app read the library record, which
+  held the handle, on every library load, so a private window could crash the first time it opened a folder. (An
+  earlier check found full Chromium safe; that was a locally patched build, and CI's stock build crashed.)
+- **Decision (maintainer: hide Reopen in private windows), two layers:**
+  1. IndexedDB v2 keeps handles in their own `handles` store; the library record only says `hasHandle`. Only
+     "Reopen" reads a handle, so loading a library never can crash. v1 records are migrated.
+  2. When the window looks private, opening a folder doesn't store its handle, so "Reopen" isn't offered and the
+     user picks the folder again. Browsers hide private mode, so this is a heuristic (`web/src/ingest/privacy.ts`,
+     as in the detectIncognito library): Chromium gives an off-the-record profile a quota tied to memory (3 GiB on a
+     16 GB machine) and a normal profile a fixed 10 GiB, so a quota under twice the JS heap limit reads as private.
+     A normal window taken for private only loses "Reopen"; a private one taken for normal crashes only if the user
+     clicks "Reopen" in that same private session.
+- **Tests:** `e2e/private.spec.ts` runs off the record in Playwright's stock browser, with the quota stubbed:
+  looking private, the card opens and after a reload "Reopen" isn't offered; looking normal, the reload loads the
+  start screen with "Reopen" shown (it isn't clicked: that crashes this browser, as checked by hand). Unit tests
+  cover the heuristic, the `remember` flag and the v1 → v2 migration.

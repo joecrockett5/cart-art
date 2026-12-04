@@ -72,7 +72,7 @@ export async function pickFolder(
 
 export function StartScreen(p: StartScreenProps) {
   const input = useRef<HTMLInputElement>(null);
-  const reopenable = p.last && p.last.handle;
+  const reopenable = p.last?.hasHandle;
   return (
     <section class="start" aria-labelledby="start-h">
       <h2 id="start-h">Make cartridge images for your ROMs</h2>

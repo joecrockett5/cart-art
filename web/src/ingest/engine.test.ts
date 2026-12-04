@@ -120,7 +120,8 @@ describe('open', () => {
     await engine.open(tree('SD', { 'A.gba': emerald }), () => {});
     await engine.whenIdle();
     expect((await db.getAll('carts')).map((c) => c.id)).toEqual(['GBA/A']);
-    expect((await db.get('libraries', 'SD'))!.handle).toEqual(handle);
+    expect((await db.get('libraries', 'SD'))!.hasHandle).toBe(true);
+    expect(await db.get('handles', 'SD')).toEqual(handle);
   });
 
   it('library id is the root folder name, one library per root', async () => {

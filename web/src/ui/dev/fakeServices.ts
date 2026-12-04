@@ -103,7 +103,7 @@ export class FakeStore implements StoreApi {
         userShells: USER_SHELLS,
         systemShells: SYSTEM_SHELLS,
         skipped,
-        handle,
+        ...(handle !== undefined ? { hasHandle: true } : {}),
       },
       roms,
       importedLabels,

@@ -31,7 +31,7 @@ install.
   - a `Labels/` zip in slot's format (label PNGs plus `cart_shell.txt`) to merge back into the SD card, so the
     device shows your edits too.
 - **Remembers your work.** Edits, uploaded labels and settings are kept in the browser (IndexedDB). In Chrome and
-  Edge the last folder can be reopened without picking it again, in a private window too.
+  Edge the last folder can be reopened without picking it again (not in a private window, where you pick it again).
 
 ![The editor: a live 1000×1000 preview beside the shell and label controls](docs/screenshots/editor.png)
 
